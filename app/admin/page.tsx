@@ -27,7 +27,9 @@ import {
   Plus,
   Printer,
   Search,
+  AlertTriangle,
   ShieldAlert,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -88,6 +90,18 @@ export default function AdminPage() {
   const [manualOpen, setManualOpen] = useState(false);
   const [manualForm, setManualForm] = useState<Record<string, string>>({});
   const [manualMsg, setManualMsg] = useState("");
+
+  // Selection & Delete state (semua 12 modul)
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [actionMsg, setActionMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [deleteModal, setDeleteModal] = useState<{
+    open: boolean;
+    mode: "single" | "selected" | "all";
+    targetIds: number[];
+    targetLabel: string;
+  }>({ open: false, mode: "single", targetIds: [], targetLabel: "" });
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   const loadRefs = useCallback(async () => {
     const [kRes, uRes, sRes] = await Promise.all([
@@ -343,6 +357,13 @@ export default function AdminPage() {
         angkatan: Number(editForm.angkatan || 10),
         musyrif_id: editForm.musyrif_id ? Number(editForm.musyrif_id) : null,
       };
+    } else {
+      endpoint = "/api/admin/records";
+      payload = {
+        ...editForm,
+        module: activeMod,
+        id: Number(editForm.id),
+      };
     }
 
     const res = await fetch(endpoint, {
@@ -356,8 +377,100 @@ export default function AdminPage() {
       return;
     }
     setEditOpen(false);
+    setActionMsg({ type: "ok", text: `Data ${meta.label} berhasil diperbarui.` });
     await loadRefs();
     await loadModule(activeMod, month);
+  }
+
+  function toggleRowSelect(id: number) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAllVisible() {
+    const visibleIds = filtered
+      .map((r) => Number(r.id))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    if (visibleIds.length === 0) return;
+    const allSelected = visibleIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds(Array.from(new Set([...selectedIds, ...visibleIds])));
+    }
+  }
+
+  function openDeleteSingle(row: GenericRow) {
+    const id = Number(row.id);
+    if (!id) return;
+    const label = String(
+      row.nama || row.judul || row.nama_kamar || row.nama_santri || row.tanggal || `#${id}`
+    );
+    setDeleteConfirmText("");
+    setDeleteModal({ open: true, mode: "single", targetIds: [id], targetLabel: label });
+  }
+
+  function openDeleteSelected() {
+    if (selectedIds.length === 0) return;
+    setDeleteConfirmText("");
+    setDeleteModal({
+      open: true,
+      mode: "selected",
+      targetIds: selectedIds,
+      targetLabel: `${selectedIds.length} baris terpilih`,
+    });
+  }
+
+  function openDeleteAll() {
+    setDeleteConfirmText("");
+    setDeleteModal({
+      open: true,
+      mode: "all",
+      targetIds: [],
+      targetLabel: `SEMUA data (${records.length} baris) di ${meta.label}`,
+    });
+  }
+
+  async function handleConfirmDelete() {
+    if (deleteModal.mode === "all" && deleteConfirmText.trim().toUpperCase() !== "HAPUS") {
+      return;
+    }
+    setDeleting(true);
+    setActionMsg(null);
+    try {
+      const res = await fetch("/api/admin/records", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          deleteModal.mode === "all"
+            ? { module: activeMod, deleteAll: true }
+            : { module: activeMod, ids: deleteModal.targetIds }
+        ),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionMsg({ type: "err", text: data?.error || "Gagal menghapus data." });
+      } else {
+        const extra =
+          Number(data?.protectedCount ?? 0) > 0
+            ? ` (${data.protectedCount} data sensitif/akun aktif tetap dilindungi.)`
+            : "";
+        setActionMsg({
+          type: "ok",
+          text: `Berhasil menghapus ${data.deleted ?? 0} data dari ${meta.label}.${extra}`,
+        });
+        setSelectedIds([]);
+        await loadRefs();
+        await loadModule(activeMod, month);
+      }
+      setDeleteModal({ open: false, mode: "single", targetIds: [], targetLabel: "" });
+      setDeleteConfirmText("");
+    } catch {
+      setActionMsg({ type: "err", text: "Terjadi gangguan jaringan saat menghapus data." });
+    } finally {
+      setDeleting(false);
+    }
   }
 
   function openManualModal() {
@@ -420,7 +533,12 @@ export default function AdminPage() {
   }
 
   const meta = ADMIN_MODULES.find((m) => m.key === activeMod) ?? ADMIN_MODULES[0];
-  const canEditRows = activeMod === "santri" || activeMod === "guru" || activeMod === "ruangan";
+  const canEditRows = true;
+  const visibleIds = filtered
+    .map((r) => Number(r.id))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
 
   return (
     <AppShell
@@ -454,6 +572,8 @@ export default function AdminPage() {
                   setActiveMod(m.key);
                   setPreviewRows([]);
                   setImportMsg("");
+                  setSelectedIds([]);
+                  setActionMsg(null);
                   setQ("");
                   setFAngkatan("");
                   setFKamar("");
@@ -491,8 +611,43 @@ export default function AdminPage() {
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 Export .xlsx
               </button>
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openDeleteSelected}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-rose-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Hapus Terpilih ({selectedIds.length})
+                </button>
+              )}
+              {records.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openDeleteAll}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200 dark:hover:bg-rose-500/25"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Hapus Semua
+                </button>
+              )}
             </div>
           </div>
+
+          {actionMsg && (
+            <div
+              className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
+                actionMsg.type === "ok"
+                  ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200"
+                  : "bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200"
+              }`}
+            >
+              <span>{actionMsg.text}</span>
+              <button type="button" onClick={() => setActionMsg(null)} className="ml-2 opacity-70 hover:opacity-100">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">
@@ -676,27 +831,55 @@ export default function AdminPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-[var(--brand-primary)] text-[11px] uppercase text-white">
                 <tr>
+                  <th className="w-10 px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label="Pilih semua data yang tampil"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
+                      className="h-3.5 w-3.5 cursor-pointer rounded accent-amber-400"
+                    />
+                  </th>
                   <th className="px-3 py-2.5">Data</th>
                   <th className="px-3 py-2.5">Detail</th>
-                  {canEditRows && <th className="px-3 py-2.5 text-right">Edit</th>}
+                  {canEditRows && <th className="w-36 px-3 py-2.5 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-rose-100/70 dark:divide-white/10">
                 {loading ? (
                   <tr>
-                    <td colSpan={3} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
                       Memuat data {meta.label}...
                     </td>
                   </tr>
                 ) : filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
                       Tidak ada data untuk filter saat ini.
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((r, idx) => (
-                    <tr key={String(r.id ?? idx)} className="hover:bg-white/40 dark:hover:bg-white/5">
+                  filtered.map((r, idx) => {
+                    const rowId = Number(r.id ?? 0);
+                    const isChecked = rowId > 0 && selectedIds.includes(rowId);
+                    return (
+                    <tr
+                      key={String(r.id ?? idx)}
+                      className={
+                        isChecked
+                          ? "bg-rose-50/70 dark:bg-rose-500/10"
+                          : "hover:bg-white/40 dark:hover:bg-white/5"
+                      }
+                    >
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih baris ${idx + 1}`}
+                          checked={isChecked}
+                          onChange={() => rowId > 0 && toggleRowSelect(rowId)}
+                          className="h-3.5 w-3.5 cursor-pointer rounded accent-[#7e0f26]"
+                        />
+                      </td>
                       <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-white">
                         {activeMod === "santri" && `${r.nama} (${r.nis || "Tanpa NIS"})`}
                         {activeMod === "guru" && `${r.nama}`}
@@ -727,18 +910,29 @@ export default function AdminPage() {
                       </td>
                       {canEditRows && (
                         <td className="px-3 py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(r)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-[#7e0f26] hover:bg-rose-50 dark:border-white/15 dark:bg-white/10 dark:text-amber-300"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Edit
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(r)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white/80 px-2 py-1 text-[11px] font-bold text-[#7e0f26] hover:bg-rose-50 dark:border-white/15 dark:bg-white/10 dark:text-amber-300"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openDeleteSingle(r)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Hapus
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -826,6 +1020,145 @@ export default function AdminPage() {
                 </>
               )}
 
+              {activeMod === "sop" && (
+                <>
+                  <input className="glass-input" placeholder="Judul SOP" value={String(editForm.judul ?? "")} onChange={(e) => setEditForm({ ...editForm, judul: e.target.value })} required />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="glass-input" placeholder="Kategori" value={String(editForm.kategori ?? "")} onChange={(e) => setEditForm({ ...editForm, kategori: e.target.value })} />
+                    <input className="glass-input" placeholder="Versi" value={String(editForm.versi ?? "v1.0")} onChange={(e) => setEditForm({ ...editForm, versi: e.target.value })} />
+                  </div>
+                  <input className="glass-input" placeholder="URL File / Dokumen" value={String(editForm.file_url ?? "")} onChange={(e) => setEditForm({ ...editForm, file_url: e.target.value })} required />
+                  <select className="glass-input" value={String(editForm.status_approval ?? "disetujui")} onChange={(e) => setEditForm({ ...editForm, status_approval: e.target.value })}>
+                    <option value="disetujui">Disetujui</option>
+                    <option value="draft">Draft</option>
+                    <option value="revisi">Revisi</option>
+                  </select>
+                </>
+              )}
+
+              {activeMod === "rekap_5r" && (
+                <>
+                  <input className="glass-input" type="date" value={String(editForm.tanggal ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal: e.target.value })} required />
+                  <select className="glass-input" value={String(editForm.sudah_dibersihkan ?? "1")} onChange={(e) => setEditForm({ ...editForm, sudah_dibersihkan: e.target.value })}>
+                    <option value="1">Sudah Dibersihkan</option>
+                    <option value="0">Belum Dibersihkan</option>
+                  </select>
+                  <input className="glass-input" placeholder="URL Foto Bukti" value={String(editForm.foto_url ?? "")} onChange={(e) => setEditForm({ ...editForm, foto_url: e.target.value })} />
+                  <textarea className="glass-input" rows={2} placeholder="Catatan" value={String(editForm.catatan ?? "")} onChange={(e) => setEditForm({ ...editForm, catatan: e.target.value })} />
+                </>
+              )}
+
+              {activeMod === "ibadah" && (
+                <>
+                  <input className="glass-input" type="date" value={String(editForm.tanggal ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal: e.target.value })} required />
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-2 dark:border-white/15">
+                      <input type="checkbox" checked={Number(editForm.sholat_berjamaah ?? 0) === 1} onChange={(e) => setEditForm({ ...editForm, sholat_berjamaah: e.target.checked ? 1 : 0 })} />
+                      Sholat
+                    </label>
+                    <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-2 dark:border-white/15">
+                      <input type="checkbox" checked={Number(editForm.belajar_malam ?? 0) === 1} onChange={(e) => setEditForm({ ...editForm, belajar_malam: e.target.checked ? 1 : 0 })} />
+                      Belajar
+                    </label>
+                    <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-2 dark:border-white/15">
+                      <input type="checkbox" checked={Number(editForm.persiapan_sekolah ?? 0) === 1} onChange={(e) => setEditForm({ ...editForm, persiapan_sekolah: e.target.checked ? 1 : 0 })} />
+                      Sekolah
+                    </label>
+                  </div>
+                  <input className="glass-input" placeholder="Santri Bermasalah (opsional)" value={String(editForm.santri_bermasalah ?? "")} onChange={(e) => setEditForm({ ...editForm, santri_bermasalah: e.target.value })} />
+                  <textarea className="glass-input" rows={2} placeholder="Catatan" value={String(editForm.catatan ?? "")} onChange={(e) => setEditForm({ ...editForm, catatan: e.target.value })} />
+                </>
+              )}
+
+              {activeMod === "room_visit" && (
+                <>
+                  <input className="glass-input" type="date" value={String(editForm.tanggal ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal: e.target.value })} required />
+                  <select className="glass-input" value={String(editForm.status_sarpras ?? "aman")} onChange={(e) => setEditForm({ ...editForm, status_sarpras: e.target.value })}>
+                    <option value="aman">Aman</option>
+                    <option value="perlu_perbaikan">Perlu Perbaikan</option>
+                    <option value="rusak_berat">Rusak Berat</option>
+                  </select>
+                  <textarea className="glass-input" rows={2} placeholder="Temuan Sarpras" value={String(editForm.temuan_sarpras ?? "")} onChange={(e) => setEditForm({ ...editForm, temuan_sarpras: e.target.value })} />
+                  <input className="glass-input" placeholder="URL Foto (opsional)" value={String(editForm.foto_url ?? "")} onChange={(e) => setEditForm({ ...editForm, foto_url: e.target.value })} />
+                  <textarea className="glass-input" rows={2} placeholder="Catatan" value={String(editForm.catatan ?? "")} onChange={(e) => setEditForm({ ...editForm, catatan: e.target.value })} />
+                </>
+              )}
+
+              {activeMod === "f2f" && (
+                <>
+                  <input className="glass-input" type="date" value={String(editForm.tanggal ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal: e.target.value })} required />
+                  <textarea className="glass-input" rows={2} placeholder="Topik 1H1S" value={String(editForm.topik ?? "")} onChange={(e) => setEditForm({ ...editForm, topik: e.target.value })} required />
+                  <textarea className="glass-input" rows={2} placeholder="Tindak Lanjut" value={String(editForm.tindak_lanjut ?? "")} onChange={(e) => setEditForm({ ...editForm, tindak_lanjut: e.target.value })} />
+                  <label className="flex items-center gap-2 text-xs font-semibold">
+                    <input type="checkbox" checked={Number(editForm.is_sensitif ?? 0) === 1} onChange={(e) => setEditForm({ ...editForm, is_sensitif: e.target.checked ? 1 : 0 })} />
+                    Tandai sebagai catatan sensitif (rahasia)
+                  </label>
+                </>
+              )}
+
+              {activeMod === "ortu" && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="glass-input" type="date" value={String(editForm.tanggal ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal: e.target.value })} required />
+                    <input className="glass-input" placeholder="Media (WhatsApp/Telp)" value={String(editForm.media ?? "WhatsApp")} onChange={(e) => setEditForm({ ...editForm, media: e.target.value })} />
+                  </div>
+                  <textarea className="glass-input" rows={2} placeholder="Isi Laporan" value={String(editForm.isi_laporan ?? "")} onChange={(e) => setEditForm({ ...editForm, isi_laporan: e.target.value })} required />
+                  <textarea className="glass-input" rows={2} placeholder="Respon Orang Tua" value={String(editForm.respon_ortu ?? "")} onChange={(e) => setEditForm({ ...editForm, respon_ortu: e.target.value })} />
+                </>
+              )}
+
+              {activeMod === "kesehatan" && (
+                <>
+                  <input className="glass-input" type="date" value={String(editForm.tanggal ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal: e.target.value })} required />
+                  <textarea className="glass-input" rows={2} placeholder="Keluhan" value={String(editForm.keluhan ?? "")} onChange={(e) => setEditForm({ ...editForm, keluhan: e.target.value })} required />
+                  <select className="glass-input" value={String(editForm.status_penanganan ?? "rawat_uks")} onChange={(e) => setEditForm({ ...editForm, status_penanganan: e.target.value })}>
+                    <option value="rawat_uks">Rawat UKS</option>
+                    <option value="rawat_kamar">Rawat Kamar</option>
+                    <option value="rujuk_klinik">Rujuk Klinik / RS</option>
+                    <option value="sembuh">Sembuh</option>
+                    <option value="pulang">Pulang</option>
+                  </select>
+                  <textarea className="glass-input" rows={2} placeholder="Tindakan / Obat" value={String(editForm.tindakan_obat ?? "")} onChange={(e) => setEditForm({ ...editForm, tindakan_obat: e.target.value })} />
+                </>
+              )}
+
+              {activeMod === "paket" && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="glass-input" type="date" value={String(editForm.tanggal_masuk ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal_masuk: e.target.value })} required />
+                    <input className="glass-input" type="date" placeholder="Tanggal Diambil" value={String(editForm.tanggal_diambil ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal_diambil: e.target.value })} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="glass-input" placeholder="Ekspedisi" value={String(editForm.ekspedisi ?? "")} onChange={(e) => setEditForm({ ...editForm, ekspedisi: e.target.value })} />
+                    <input className="glass-input" placeholder="Jenis Paket" value={String(editForm.jenis_paket ?? "")} onChange={(e) => setEditForm({ ...editForm, jenis_paket: e.target.value })} />
+                  </div>
+                  <select className="glass-input" value={String(editForm.status ?? "menunggu")} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                    <option value="menunggu">Menunggu</option>
+                    <option value="diambil">Diambil</option>
+                  </select>
+                  <textarea className="glass-input" rows={2} placeholder="Catatan" value={String(editForm.catatan ?? "")} onChange={(e) => setEditForm({ ...editForm, catatan: e.target.value })} />
+                </>
+              )}
+
+              {activeMod === "laundry" && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="glass-input" type="date" value={String(editForm.tanggal ?? "").slice(0, 10)} onChange={(e) => setEditForm({ ...editForm, tanggal: e.target.value })} required />
+                    <input className="glass-input" placeholder="Jenis Keluhan" value={String(editForm.jenis_keluhan ?? "")} onChange={(e) => setEditForm({ ...editForm, jenis_keluhan: e.target.value })} required />
+                  </div>
+                  <textarea className="glass-input" rows={2} placeholder="Deskripsi Keluhan" value={String(editForm.deskripsi ?? "")} onChange={(e) => setEditForm({ ...editForm, deskripsi: e.target.value })} required />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="glass-input" placeholder="Vendor Laundry" value={String(editForm.vendor_laundry ?? "")} onChange={(e) => setEditForm({ ...editForm, vendor_laundry: e.target.value })} />
+                    <select className="glass-input" value={String(editForm.status ?? "dilaporkan")} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                      <option value="dilaporkan">Dilaporkan</option>
+                      <option value="diproses">Diproses</option>
+                      <option value="selesai">Selesai</option>
+                    </select>
+                  </div>
+                  <textarea className="glass-input" rows={2} placeholder="Tindak Lanjut" value={String(editForm.tindak_lanjut ?? "")} onChange={(e) => setEditForm({ ...editForm, tindak_lanjut: e.target.value })} />
+                </>
+              )}
+
               {editMsg && <p className="text-xs font-semibold text-rose-600">{editMsg}</p>}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setEditOpen(false)} className="glass-btn-secondary">Batal</button>
@@ -889,6 +1222,82 @@ export default function AdminPage() {
                 <button type="submit" className="glass-btn-primary">Simpan Data</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Konfirmasi Hapus (Satuan / Terpilih / Hapus Semua) */}
+      {deleteModal.open && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="glass-panel w-full max-w-md space-y-4 p-6">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-rose-100 p-2 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {deleteModal.mode === "all"
+                    ? `Hapus Semua Data ${meta.label}?`
+                    : deleteModal.mode === "selected"
+                    ? `Hapus ${deleteModal.targetIds.length} Data Terpilih?`
+                    : "Hapus Baris Data?"}
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  Target: <span className="font-bold">{deleteModal.targetLabel}</span>. Tindakan ini permanen dan tidak bisa dibatalkan.
+                </p>
+                {activeMod === "santri" && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                    Catatan: riwayat UKS, 1H1S, komunikasi ortu, paket, dan laundry milik santri tersebut juga ikut terhapus.
+                  </p>
+                )}
+                {activeMod === "guru" && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    Akun Anda sendiri (yang sedang login) dan akun Master Developer otomatis dilindungi agar tidak ikut terhapus.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {deleteModal.mode === "all" && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Ketik <span className="font-extrabold text-rose-600">HAPUS</span> untuk konfirmasi:
+                </label>
+                <input
+                  className="glass-input text-xs"
+                  placeholder="HAPUS"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  autoFocus
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteModal({ open: false, mode: "single", targetIds: [], targetLabel: "" })}
+                className="glass-btn-secondary px-3 py-1.5 text-xs"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleting ||
+                  (deleteModal.mode === "all" && deleteConfirmText.trim().toUpperCase() !== "HAPUS")
+                }
+                onClick={handleConfirmDelete}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deleting
+                  ? "Menghapus..."
+                  : deleteModal.mode === "all"
+                  ? "Ya, Hapus Semua"
+                  : "Ya, Hapus"}
+              </button>
+            </div>
           </div>
         </div>
       )}
