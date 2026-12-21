@@ -50,7 +50,7 @@
   }
 
   .glass-panel {
-    @apply rounded-3xl border border-white/85 bg-white/80 shadow-glass backdrop-blur-2xl dark:border-white/10 dark:bg-[#1b0a11]/82 dark:shadow-glass-dark;
+    @apply rounded-3xl border border-white/85 bg-white/80 shadow-glass backdrop-blur-2xl dark:border-white/10 dark:bg-[#1b0a11]/80 dark:shadow-glass-dark;
   }
 
   .glass-input {
