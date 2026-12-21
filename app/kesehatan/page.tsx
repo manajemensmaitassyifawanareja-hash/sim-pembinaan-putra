@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { HeartPulse } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { HeartPulse, Pencil, Search } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { canHandleKesehatan, formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
 
@@ -35,6 +35,17 @@ export default function KesehatanPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
+  // Search & Filters
+  const [q, setQ] = useState("");
+  const [fAngkatan, setFAngkatan] = useState("");
+  const [fKamar, setFKamar] = useState("");
+  const [fStatus, setFStatus] = useState("");
+
+  // Inline Edit Tindakan / Obat (khusus PJ UKS & Master Dev)
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editTindakan, setEditTindakan] = useState("");
+  const [editStatus, setEditStatus] = useState("rawat_uks");
+
   const loadData = useCallback(async () => {
     const [meRes, kRes, recRes] = await Promise.all([
       fetch("/api/auth/me", { cache: "no-store" }),
@@ -53,7 +64,6 @@ export default function KesehatanPage() {
     loadData();
   }, [loadData]);
 
-  // Cascading dropdown: saat kamar berubah, ambil santri penghuni kamar tersebut
   useEffect(() => {
     setSantriId("");
     if (!kamarId) {
@@ -102,14 +112,33 @@ export default function KesehatanPage() {
     }
   }
 
-  async function handleUpdateStatus(id: number, nextStatus: string) {
+  async function handleUpdateStatus(id: number, nextStatus: string, nextTindakan?: string) {
     await fetch("/api/kesehatan", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status_penanganan: nextStatus }),
+      body: JSON.stringify({
+        id,
+        status_penanganan: nextStatus,
+        ...(nextTindakan !== undefined ? { tindakan_obat: nextTindakan } : {}),
+      }),
     });
+    setEditingId(null);
     loadData();
   }
+
+  const filtered = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return records.filter((r) => {
+      if (fAngkatan && String(r.angkatan) !== fAngkatan) return false;
+      if (fKamar && r.nama_kamar !== fKamar) return false;
+      if (fStatus && r.status_penanganan !== fStatus) return false;
+      if (term) {
+        const hay = `${r.nama_santri} ${r.nama_kamar} ${r.keluhan} ${r.tindakan_obat} ${r.riwayat_medis}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    });
+  }, [records, q, fAngkatan, fKamar, fStatus]);
 
   return (
     <AppShell
@@ -214,48 +243,116 @@ export default function KesehatanPage() {
 
         <div className={`glass-card p-4 sm:p-5 ${canInput ? "lg:col-span-3" : "lg:col-span-5"}`}>
           <h2 className="text-base font-bold">Daftar Santri Sakit &amp; Riwayat UKS</h2>
+
+          {/* Search & Filter */}
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <input className="glass-input pl-9 text-xs" placeholder="Cari santri / keluhan..." value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            <select className="glass-input text-xs" value={fAngkatan} onChange={(e) => setFAngkatan(e.target.value)}>
+              <option value="">Semua Angkatan</option>
+              <option value="10">Kelas 10</option>
+              <option value="11">Kelas 11</option>
+              <option value="12">Kelas 12</option>
+            </select>
+            <select className="glass-input text-xs" value={fKamar} onChange={(e) => setFKamar(e.target.value)}>
+              <option value="">Semua Kamar</option>
+              {kamarList.map((k) => <option key={k.id} value={k.nama_kamar}>{k.nama_kamar}</option>)}
+            </select>
+            <select className="glass-input text-xs" value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
+              <option value="">Semua Status</option>
+              <option value="lapor_awal">Lapor Awal</option>
+              <option value="rawat_uks">Rawat UKS</option>
+              <option value="rawat_kamar">Rawat Kamar</option>
+              <option value="rujuk_rs">Rujuk Klinik/RS</option>
+              <option value="sembuh">Sembuh</option>
+            </select>
+          </div>
+
           <div className="mt-4 space-y-3">
-            {records.length === 0 ? (
-              <p className="py-10 text-center text-xs text-slate-500">Belum ada catatan santri sakit.</p>
+            {filtered.length === 0 ? (
+              <p className="py-10 text-center text-xs text-slate-500">Belum ada catatan santri sakit sesuai filter.</p>
             ) : (
-              records.map((r) => (
-                <div key={r.id} className="rounded-2xl border border-white/70 bg-white/55 p-3.5 dark:border-white/10 dark:bg-white/5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-bold">{r.nama_santri}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {r.nama_kamar} (Kls {r.angkatan}) • {formatTanggalIndo(r.tanggal)} • Pelapor: {r.nama_pelapor}
-                      </p>
+              filtered.map((r) => {
+                const isEditing = editingId === r.id;
+                return (
+                  <div key={r.id} className="rounded-2xl border border-white/70 bg-white/55 p-3.5 dark:border-white/10 dark:bg-white/5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold">{r.nama_santri}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {r.nama_kamar} (Kls {r.angkatan}) • {formatTanggalIndo(r.tanggal)} • Pelapor: {r.nama_pelapor}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {isUks ? (
+                          <>
+                            <select
+                              value={r.status_penanganan}
+                              onChange={(e) => handleUpdateStatus(r.id, e.target.value)}
+                              className="glass-input w-auto py-1 text-[11px] font-semibold"
+                            >
+                              <option value="lapor_awal">Lapor Awal</option>
+                              <option value="rawat_uks">Rawat UKS</option>
+                              <option value="rawat_kamar">Rawat Kamar</option>
+                              <option value="rujuk_rs">Rujuk Klinik/RS</option>
+                              <option value="sembuh">Sembuh</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(isEditing ? null : r.id);
+                                setEditStatus(r.status_penanganan);
+                                setEditTindakan(r.tindakan_obat || "");
+                              }}
+                              className="glass-btn-secondary px-2 py-1 text-[11px]"
+                              title="Edit Tindakan / Obat"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Obat
+                            </button>
+                          </>
+                        ) : (
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                              r.status_penanganan === "sembuh"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                            }`}
+                          >
+                            {r.status_penanganan.replaceAll("_", " ")}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    {isUks ? (
-                      <select
-                        value={r.status_penanganan}
-                        onChange={(e) => handleUpdateStatus(r.id, e.target.value)}
-                        className="glass-input w-auto py-1 text-[11px] font-semibold"
-                      >
-                        <option value="lapor_awal">Lapor Awal</option>
-                        <option value="rawat_uks">Rawat UKS</option>
-                        <option value="rawat_kamar">Rawat Kamar</option>
-                        <option value="rujuk_rs">Rujuk Klinik/RS</option>
-                        <option value="sembuh">Sembuh</option>
-                      </select>
-                    ) : (
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                          r.status_penanganan === "sembuh"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                        }`}
-                      >
-                        {r.status_penanganan.replaceAll("_", " ")}
-                      </span>
+                    <p className="mt-2 text-xs font-medium">Keluhan: {r.keluhan}</p>
+                    {!isEditing && r.tindakan_obat && (
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Tindakan / Obat: {r.tindakan_obat}</p>
+                    )}
+                    {r.riwayat_medis && (
+                      <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">Riwayat: {r.riwayat_medis}</p>
+                    )}
+                    {isEditing && (
+                      <div className="mt-2.5 flex flex-wrap gap-2 border-t border-rose-100 pt-2.5 dark:border-white/10">
+                        <input
+                          className="glass-input flex-1 text-xs"
+                          placeholder="Masukkan tindakan medis / obat yang diberikan..."
+                          value={editTindakan}
+                          onChange={(e) => setEditTindakan(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateStatus(r.id, editStatus, editTindakan)}
+                          className="glass-btn-primary px-3 py-1.5 text-xs"
+                        >
+                          Simpan Tindakan
+                        </button>
+                      </div>
                     )}
                   </div>
-                  <p className="mt-2 text-xs font-medium">Keluhan: {r.keluhan}</p>
-                  {r.tindakan_obat && <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Tindakan: {r.tindakan_obat}</p>}
-                  {r.riwayat_medis && <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">Riwayat: {r.riwayat_medis}</p>}
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

@@ -1,440 +1,335 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Database, Lock, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { ALL_ROLES, canManageMaster, formatAmanahBadge, hasRole, type RoleCode, type SessionUser } from "@/lib/roles";
+import BrandLoader from "@/components/BrandLoader";
+import { useBrand } from "@/components/BrandProvider";
+import {
+  DEFAULT_BRANDING,
+  FONT_OPTIONS,
+  FONT_SCALE_MAP,
+  type BrandingSettings,
+  type FontScale,
+  type LoaderStyle,
+} from "@/lib/branding";
+import { isMasterDev, type SessionUser } from "@/lib/roles";
+import { Moon, Palette, RotateCcw, Save, ShieldAlert, Sun } from "lucide-react";
 
-interface UserRow {
-  id: number;
-  nama: string;
-  email: string;
-  role_utama: RoleCode;
-  role_tambahan: RoleCode | null;
-  angkatan_binaan: number | null;
-  is_active: number;
-}
-interface KamarRow {
-  id: number;
-  nama_kamar: string;
-  angkatan: number;
-  musyrif_id: number | null;
-  nama_musyrif: string | null;
-  jumlah_santri: number;
-}
-interface SantriRow {
-  id: number;
-  nis: string;
-  nama: string;
-  kamar_id: number | null;
-  nama_kamar: string;
-  angkatan: number;
-  nama_ortu: string;
-  no_wa_ortu: string;
-  riwayat_medis: string;
-}
-
-export default function MasterPage() {
+export default function MasterStudioPage() {
+  const { branding, setBranding } = useBrand();
   const [user, setUser] = useState<SessionUser | null>(null);
-  const [tab, setTab] = useState<"ustadz" | "kamar" | "santri">("ustadz");
-  const [users, setUsers] = useState<UserRow[]>([]);
-  const [kamar, setKamar] = useState<KamarRow[]>([]);
-  const [santri, setSantri] = useState<SantriRow[]>([]);
-  const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [draft, setDraft] = useState<BrandingSettings>(branding);
+  const [messagesText, setMessagesText] = useState(branding.loader_messages.join("\n"));
+  const [previewDark, setPreviewDark] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Form Ustadz
-  const [uNama, setUNama] = useState("");
-  const [uEmail, setUEmail] = useState("");
-  const [uPass, setUPass] = useState("");
-  const [uRoles, setURoles] = useState<RoleCode[]>(["musyrif"]);
-  const [uAngkatan, setUAngkatan] = useState("10");
-
-  // Form Kamar
-  const [kNama, setKNama] = useState("");
-  const [kAngkatan, setKAngkatan] = useState("10");
-  const [kMusyrif, setKMusyrif] = useState("");
-
-  // Form Santri
-  const [sNis, setSNis] = useState("");
-  const [sNama, setSNama] = useState("");
-  const [sAngkatan, setSAngkatan] = useState("10");
-  const [sKamar, setSKamar] = useState("");
-  const [sOrtu, setSOrtu] = useState("");
-  const [sWa, setSWa] = useState("");
-  const [sMedis, setSMedis] = useState("");
-
-  const loadAll = useCallback(async () => {
-    const meRes = await fetch("/api/auth/me", { cache: "no-store" });
-    const meJ = await meRes.json();
-    if (!meJ?.user) return;
-    setUser(meJ.user);
-    if (!canManageMaster(meJ.user)) return;
-
-    const [uRes, kRes, sRes] = await Promise.all([
-      fetch("/api/master/users", { cache: "no-store" }),
-      fetch("/api/master/kamar", { cache: "no-store" }),
-      fetch("/api/master/santri", { cache: "no-store" }),
-    ]);
-    const uJ = await uRes.json();
-    const kJ = await kRes.json();
-    const sJ = await sRes.json();
-    if (uJ?.users) setUsers(uJ.users);
-    if (kJ?.kamar) setKamar(kJ.kamar);
-    if (sJ?.santri) setSantri(sJ.santri);
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.user) setUser(d.user);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    setDraft(branding);
+    setMessagesText(branding.loader_messages.join("\n"));
+  }, [branding]);
 
-  function toggleRole(code: RoleCode) {
-    setErr("");
-    if (uRoles.includes(code)) {
-      setURoles(uRoles.filter((r) => r !== code));
-      return;
-    }
-    if (uRoles.length >= 2) {
-      setErr("Maksimal 2 amanah per ustadz! Lepas salah satu centang terlebih dahulu.");
-      return;
-    }
-    setURoles([...uRoles, code]);
-  }
-
-  async function addUstadz(e: React.FormEvent) {
-    e.preventDefault();
-    setErr("");
-    setMsg("");
-    const res = await fetch("/api/master/users", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        nama: uNama,
-        email: uEmail,
-        password: uPass,
-        roles: uRoles,
-        angkatan_binaan: Number(uAngkatan),
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      setErr(d.error || "Gagal menambah ustadz.");
-      return;
-    }
-    setMsg("Akun ustadz berhasil ditambahkan.");
-    setUNama("");
-    setUEmail("");
-    setUPass("");
-    setURoles(["musyrif"]);
-    loadAll();
-  }
-
-  async function addKamar(e: React.FormEvent) {
-    e.preventDefault();
-    setErr("");
-    setMsg("");
-    const res = await fetch("/api/master/kamar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        nama_kamar: kNama,
-        angkatan: Number(kAngkatan),
-        musyrif_id: kMusyrif ? Number(kMusyrif) : null,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      setErr(d.error || "Gagal menambah kamar.");
-      return;
-    }
-    setMsg("Kamar berhasil ditambahkan.");
-    setKNama("");
-    setKMusyrif("");
-    loadAll();
-  }
-
-  async function addSantri(e: React.FormEvent) {
-    e.preventDefault();
-    setErr("");
-    setMsg("");
-    const res = await fetch("/api/master/santri", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        nis: sNis,
-        nama: sNama,
-        angkatan: Number(sAngkatan),
-        kamar_id: sKamar ? Number(sKamar) : null,
-        nama_ortu: sOrtu,
-        no_wa_ortu: sWa,
-        riwayat_medis: sMedis,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      setErr(d.error || "Gagal menambah santri.");
-      return;
-    }
-    setMsg("Data santri berhasil ditambahkan.");
-    setSNis("");
-    setSNama("");
-    setSOrtu("");
-    setSWa("");
-    setSMedis("");
-    loadAll();
-  }
-
-  async function deleteItem(type: "users" | "kamar" | "santri", id: number) {
-    if (!confirm("Yakin ingin menonaktifkan / menghapus data ini?")) return;
-    await fetch(`/api/master/${type}?id=${id}`, { method: "DELETE" });
-    loadAll();
-  }
-
-  const isDev = user ? hasRole(user, "master_developer") : false;
-  const musyrifList = users.filter((u) => u.is_active === 1 && (u.role_utama === "musyrif" || u.role_tambahan === "musyrif"));
-  const butuhAngkatan = uRoles.includes("musyrif") || uRoles.includes("pj_angkatan");
-
-  if (user && !canManageMaster(user)) {
+  if (loading) {
     return (
-      <AppShell title="Master Data" subtitle="Khusus Master Developer & Admin Pembinaan">
-        <div className="glass-card p-8 text-center">
-          <Lock className="mx-auto h-10 w-10 text-rose-500" />
-          <p className="mt-3 text-sm font-semibold">Anda tidak memiliki akses ke Master Data.</p>
+      <AppShell title="Studio Master" subtitle="Memeriksa hak akses...">
+        <BrandLoader compact />
+      </AppShell>
+    );
+  }
+
+  if (!user || !isMasterDev(user)) {
+    return (
+      <AppShell title="Studio Master" subtitle="Khusus Master Developer">
+        <div className="glass-card mx-auto max-w-lg p-8 text-center">
+          <ShieldAlert className="mx-auto h-12 w-12 text-rose-600" />
+          <h2 className="mt-3 text-lg font-extrabold text-slate-900 dark:text-white">
+            403 — Akses Ditolak
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            Halaman Studio Tampilan hanya dapat diakses oleh akun <strong>Master Developer</strong>.
+          </p>
         </div>
       </AppShell>
     );
   }
 
+  async function handleSave() {
+    setSaving(true);
+    setMsg(null);
+    const payload: BrandingSettings = {
+      ...draft,
+      loader_messages: messagesText
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings: payload }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg({ type: "err", text: data?.error || "Gagal menyimpan tema." });
+      } else {
+        setBranding(data.settings);
+        setMsg({ type: "ok", text: "Pengaturan tampilan berhasil disimpan & langsung aktif!" });
+      }
+    } catch {
+      setMsg({ type: "err", text: "Gagal terhubung ke server." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleReset() {
+    setDraft(DEFAULT_BRANDING);
+    setMessagesText(DEFAULT_BRANDING.loader_messages.join("\n"));
+  }
+
+  const fontStack = FONT_OPTIONS.find((f) => f.value === draft.font_family)?.cssStack ?? FONT_OPTIONS[0].cssStack;
+
   return (
     <AppShell
-      title="Master Data"
-      subtitle="Kelola Ustadz (maks. 2 amanah), Ruangan/Kamar, dan Data Santri"
+      title="Studio Master Tampilan"
+      subtitle="Atur branding, warna tema, skala font, gaya loading, dan footer secara langsung (khusus Master Developer)"
     >
-      <div className="space-y-4">
-        <div className="glass-card inline-flex flex-wrap gap-1 p-1.5">
-          {[
-            { id: "ustadz", label: `Data Ustadz (${users.filter((u) => u.is_active === 1).length})` },
-            { id: "kamar", label: `Kamar / Ruangan (${kamar.length})` },
-            { id: "santri", label: `Data Santri (${santri.length})` },
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => {
-                setTab(t.id as "ustadz" | "kamar" | "santri");
-                setErr("");
-                setMsg("");
-              }}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                tab === t.id
-                  ? "bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-white/10"
+      <div className="grid gap-5 xl:grid-cols-12">
+        {/* Form Pengaturan */}
+        <section className="glass-card space-y-4 p-5 xl:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Palette className="h-5 w-5 text-[var(--brand-primary)] dark:text-[var(--brand-accent)]" />
+              <h2 className="text-base font-extrabold">Identitas &amp; Tema Aplikasi</h2>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={handleReset} className="glass-btn-secondary px-3 py-1.5 text-xs">
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset Default
+              </button>
+              <button type="button" onClick={handleSave} disabled={saving} className="glass-btn-primary px-4 py-1.5 text-xs">
+                <Save className="h-3.5 w-3.5" />
+                {saving ? "Menyimpan..." : "Simpan & Terapkan"}
+              </button>
+            </div>
+          </div>
+
+          {msg && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold ${
+                msg.type === "ok"
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
+                  : "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200"
               }`}
             >
-              {t.label}
-            </button>
-          ))}
-        </div>
+              {msg.text}
+            </div>
+          )}
 
-        {err && <div className="rounded-xl bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200">{err}</div>}
-        {msg && <div className="rounded-xl bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200">{msg}</div>}
-
-        {tab === "ustadz" && (
-          <div className="grid gap-4 lg:grid-cols-5">
-            <form onSubmit={addUstadz} className="glass-card space-y-3 p-4 sm:p-5 lg:col-span-2">
-              <div className="flex items-center gap-2">
-                <Database className="h-5 w-5 text-sky-500" />
-                <h2 className="text-base font-bold">Tambah Ustadz / Staf</h2>
-              </div>
-              <input required placeholder="Nama lengkap (misal: Ust. Ahmad Fauzi)" value={uNama} onChange={(e) => setUNama(e.target.value)} className="glass-input" />
-              <input required type="email" placeholder="Email login" value={uEmail} onChange={(e) => setUEmail(e.target.value)} className="glass-input" />
-              <input required type="password" minLength={6} placeholder="Password awal (min. 6 karakter)" value={uPass} onChange={(e) => setUPass(e.target.value)} className="glass-input" />
-
-              <div>
-                <p className="mb-1.5 text-xs font-semibold">
-                  Pilih Amanah ({uRoles.length}/2 maksimal)
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {ALL_ROLES.filter((r) => isDev || r.code !== "master_developer").map((r) => {
-                    const checked = uRoles.includes(r.code);
-                    return (
-                      <button
-                        key={r.code}
-                        type="button"
-                        onClick={() => toggleRole(r.code)}
-                        className={`rounded-xl border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
-                          checked
-                            ? "border-sky-500 bg-sky-500/20 text-sky-800 dark:text-sky-200"
-                            : "border-white/70 bg-white/50 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-                        }`}
-                      >
-                        {r.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {butuhAngkatan && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold">Angkatan Binaan</label>
-                  <select value={uAngkatan} onChange={(e) => setUAngkatan(e.target.value)} className="glass-input">
-                    <option value="10">Kelas 10</option>
-                    <option value="11">Kelas 11</option>
-                    <option value="12">Kelas 12</option>
-                  </select>
-                </div>
-              )}
-
-              <button type="submit" className="glass-btn-primary w-full">Simpan Ustadz</button>
-            </form>
-
-            <div className="glass-card overflow-hidden lg:col-span-3">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left text-xs">
-                  <thead className="bg-slate-900/5 uppercase text-slate-600 dark:bg-white/5 dark:text-slate-300">
-                    <tr>
-                      <th className="px-4 py-3">Nama &amp; Email</th>
-                      <th className="px-4 py-3">Amanah</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/50 dark:divide-white/10">
-                    {users.filter((u) => u.is_active === 1).map((u) => (
-                      <tr key={u.id}>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold">{u.nama}</p>
-                          <p className="text-[11px] text-slate-500">{u.email}</p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
-                            {formatAmanahBadge(u)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {user?.id !== u.id && (
-                            <button onClick={() => deleteItem("users", u.id)} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10" title="Nonaktifkan">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Nama Aplikasi</label>
+              <input
+                className="glass-input"
+                value={draft.app_name}
+                onChange={(e) => setDraft({ ...draft, app_name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Subjudul</label>
+              <input
+                className="glass-input"
+                value={draft.app_subtitle}
+                onChange={(e) => setDraft({ ...draft, app_subtitle: e.target.value })}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold">Slogan</label>
+              <input
+                className="glass-input"
+                value={draft.slogan}
+                onChange={(e) => setDraft({ ...draft, slogan: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">URL Logo</label>
+              <input
+                className="glass-input"
+                value={draft.logo_url}
+                onChange={(e) => setDraft({ ...draft, logo_url: e.target.value })}
+                placeholder="/logo-emblem.png"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Teks Footer Kustom</label>
+              <input
+                className="glass-input"
+                value={draft.footer_text}
+                onChange={(e) => setDraft({ ...draft, footer_text: e.target.value })}
+              />
             </div>
           </div>
-        )}
 
-        {tab === "kamar" && (
-          <div className="grid gap-4 lg:grid-cols-5">
-            <form onSubmit={addKamar} className="glass-card space-y-3 p-4 sm:p-5 lg:col-span-2">
-              <h2 className="text-base font-bold">Tambah Kamar / Ruangan</h2>
-              <input required placeholder="Nama Kamar (misal: Abu Bakar 101)" value={kNama} onChange={(e) => setKNama(e.target.value)} className="glass-input" />
-              <select value={kAngkatan} onChange={(e) => setKAngkatan(e.target.value)} className="glass-input">
-                <option value="10">Kelas 10</option>
-                <option value="11">Kelas 11</option>
-                <option value="12">Kelas 12</option>
-              </select>
-              <select value={kMusyrif} onChange={(e) => setKMusyrif(e.target.value)} className="glass-input">
-                <option value="">-- Pilih Wali Kamar / Musyrif (Opsional) --</option>
-                {musyrifList.map((m) => (
-                  <option key={m.id} value={m.id}>{m.nama} (Kls {m.angkatan_binaan ?? "-"})</option>
+          <div className="grid gap-3 sm:grid-cols-4">
+            {[
+              { key: "primary_color", label: "Warna Utama" },
+              { key: "accent_color", label: "Warna Aksen" },
+              { key: "light_bg", label: "Latar Terang" },
+              { key: "dark_bg", label: "Latar Gelap" },
+            ].map((c) => (
+              <div key={c.key}>
+                <label className="mb-1 block text-xs font-semibold">{c.label}</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    className="h-9 w-11 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5"
+                    value={draft[c.key as keyof BrandingSettings] as string}
+                    onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })}
+                  />
+                  <input
+                    className="glass-input py-1.5 text-xs"
+                    value={draft[c.key as keyof BrandingSettings] as string}
+                    onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Font Google (7 Pilihan)</label>
+              <select
+                className="glass-input"
+                value={draft.font_family}
+                onChange={(e) => setDraft({ ...draft, font_family: e.target.value })}
+              >
+                {FONT_OPTIONS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
                 ))}
               </select>
-              <button type="submit" className="glass-btn-primary w-full">Simpan Kamar</button>
-            </form>
-
-            <div className="glass-card overflow-hidden lg:col-span-3">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-900/5 uppercase text-slate-600 dark:bg-white/5 dark:text-slate-300">
-                  <tr>
-                    <th className="px-4 py-3">Kamar</th>
-                    <th className="px-4 py-3">Musyrif</th>
-                    <th className="px-4 py-3 text-center">Santri</th>
-                    <th className="px-4 py-3 text-right">Hapus</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/50 dark:divide-white/10">
-                  {kamar.map((k) => (
-                    <tr key={k.id}>
-                      <td className="px-4 py-3 font-semibold">{k.nama_kamar} <span className="text-[11px] font-normal text-slate-500">(Kls {k.angkatan})</span></td>
-                      <td className="px-4 py-3">{k.nama_musyrif || "-"}</td>
-                      <td className="px-4 py-3 text-center">{k.jumlah_santri}</td>
-                      <td className="px-4 py-3 text-right">
-                        <button onClick={() => deleteItem("kamar", k.id)} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Skala Ukuran Font</label>
+              <select
+                className="glass-input"
+                value={draft.font_scale}
+                onChange={(e) => setDraft({ ...draft, font_scale: e.target.value as FontScale })}
+              >
+                <option value="kecil">Kecil (14px)</option>
+                <option value="normal">Normal (15px)</option>
+                <option value="besar">Besar (16.5px)</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Gaya Animasi Loading</label>
+              <select
+                className="glass-input"
+                value={draft.loader_style}
+                onChange={(e) => setDraft({ ...draft, loader_style: e.target.value as LoaderStyle })}
+              >
+                <option value="cincin-emas">Cincin Emas Ganda</option>
+                <option value="pulse-logo">Pulse Logo</option>
+                <option value="minimalis">Minimalis Dots</option>
+              </select>
             </div>
           </div>
-        )}
 
-        {tab === "santri" && (
-          <div className="grid gap-4 lg:grid-cols-5">
-            <form onSubmit={addSantri} className="glass-card space-y-2.5 p-4 sm:p-5 lg:col-span-2">
-              <h2 className="text-base font-bold">Tambah Santri</h2>
-              <input placeholder="NIS (Opsional)" value={sNis} onChange={(e) => setSNis(e.target.value)} className="glass-input" />
-              <input required placeholder="Nama Lengkap Santri" value={sNama} onChange={(e) => setSNama(e.target.value)} className="glass-input" />
-              <div className="grid grid-cols-2 gap-2">
-                <select value={sAngkatan} onChange={(e) => setSAngkatan(e.target.value)} className="glass-input">
-                  <option value="10">Kelas 10</option>
-                  <option value="11">Kelas 11</option>
-                  <option value="12">Kelas 12</option>
-                </select>
-                <select value={sKamar} onChange={(e) => setSKamar(e.target.value)} className="glass-input">
-                  <option value="">-- Kamar --</option>
-                  {kamar.map((k) => (
-                    <option key={k.id} value={k.id}>{k.nama_kamar}</option>
-                  ))}
-                </select>
-              </div>
-              <input placeholder="Nama Orang Tua / Wali" value={sOrtu} onChange={(e) => setSOrtu(e.target.value)} className="glass-input" />
-              <input placeholder="No. WA Orang Tua" value={sWa} onChange={(e) => setSWa(e.target.value)} className="glass-input" />
-              <input placeholder="Riwayat Medis / Alergi (Opsional)" value={sMedis} onChange={(e) => setSMedis(e.target.value)} className="glass-input" />
-              <button type="submit" className="glass-btn-primary w-full">Simpan Santri</button>
-            </form>
+          <div>
+            <label className="mb-1 block text-xs font-semibold">
+              Pesan Loading Screen (1 baris = 1 pesan)
+            </label>
+            <textarea
+              rows={3}
+              className="glass-input text-xs"
+              value={messagesText}
+              onChange={(e) => setMessagesText(e.target.value)}
+            />
+          </div>
+        </section>
 
-            <div className="glass-card overflow-hidden lg:col-span-3">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left text-xs">
-                  <thead className="bg-slate-900/5 uppercase text-slate-600 dark:bg-white/5 dark:text-slate-300">
-                    <tr>
-                      <th className="px-4 py-3">Santri</th>
-                      <th className="px-4 py-3">Kamar</th>
-                      <th className="px-4 py-3">Orang Tua</th>
-                      <th className="px-4 py-3 text-right">Hapus</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/50 dark:divide-white/10">
-                    {santri.map((s) => (
-                      <tr key={s.id}>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold">{s.nama}</p>
-                          <p className="text-[11px] text-slate-500">Kls {s.angkatan} {s.nis ? `• ${s.nis}` : ""}</p>
-                        </td>
-                        <td className="px-4 py-3">{s.nama_kamar}</td>
-                        <td className="px-4 py-3">
-                          <p>{s.nama_ortu || "-"}</p>
-                          <p className="text-[11px] text-slate-500">{s.no_wa_ortu}</p>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button onClick={() => deleteItem("santri", s.id)} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+        {/* Pratinjau Langsung */}
+        <section className="glass-card space-y-4 p-5 xl:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-extrabold">Pratinjau Langsung</h2>
+            <button
+              type="button"
+              onClick={() => setPreviewDark((v) => !v)}
+              className="glass-btn-secondary px-3 py-1.5 text-xs"
+            >
+              {previewDark ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
+              {previewDark ? "Light Mode" : "Dark Mode"}
+            </button>
+          </div>
+
+          <div
+            className="overflow-hidden rounded-2xl border p-4 transition-colors"
+            style={{
+              backgroundColor: previewDark ? draft.dark_bg : draft.light_bg,
+              color: previewDark ? "#f9eff2" : "#1f1014",
+              fontFamily: fontStack,
+              fontSize: FONT_SCALE_MAP[draft.font_scale],
+              borderColor: previewDark ? "rgba(255,255,255,0.12)" : "rgba(126,15,38,0.18)",
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <img
+                src={draft.logo_url || "/logo-emblem.png"}
+                alt="Preview Logo"
+                className="h-12 w-12 rounded-full object-contain"
+              />
+              <div>
+                <p className="font-extrabold tracking-wide">{draft.app_name}</p>
+                <p className="text-xs opacity-75">{draft.app_subtitle}</p>
               </div>
             </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <span
+                className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                style={{ backgroundColor: draft.primary_color }}
+              >
+                Tombol Utama
+              </span>
+              <span
+                className="rounded-xl px-3.5 py-2 text-xs font-bold text-[#2b1a00]"
+                style={{ backgroundColor: draft.accent_color }}
+              >
+                Aksen Emas
+              </span>
+            </div>
+
+            <p className="mt-4 text-xs italic opacity-80">&ldquo;{draft.slogan}&rdquo;</p>
+
+            <div className="mt-4 border-t pt-2.5 text-[11px] opacity-65" style={{ borderColor: previewDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)" }}>
+              {draft.footer_text}
+            </div>
           </div>
-        )}
+
+          <div>
+            <p className="mb-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              Pratinjau Loading Screen ({draft.loader_style}):
+            </p>
+            <BrandLoader
+              compact
+              overrideStyle={draft.loader_style}
+              overrideMessages={messagesText.split("\n").map((s) => s.trim()).filter(Boolean)}
+            />
+          </div>
+        </section>
       </div>
     </AppShell>
   );

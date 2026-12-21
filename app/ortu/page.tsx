@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PhoneCall } from "lucide-react";
+import { MessageCircle, PhoneCall } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import PhotoInput from "@/components/PhotoInput";
-import { formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
+import { buildWaLink, formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
 
 interface SantriItem { id: number; nama: string; nama_kamar: string; angkatan: number; nama_ortu: string; no_wa_ortu: string; }
 interface OrtuItem {
@@ -54,6 +54,12 @@ export default function OrtuPage() {
 
   const canInput = user ? hasRole(user, "musyrif", "pj_angkatan", "master_developer") : false;
   const selected = santriList.find((s) => String(s.id) === santriId);
+  const selectedWaLink = selected
+    ? buildWaLink(
+        selected.no_wa_ortu,
+        `Assalamu'alaikum Bapak/Ibu ${selected.nama_ortu || "Wali Santri"}. Saya Musyrif kamar ${selected.nama_kamar} ingin menyampaikan perkembangan ananda *${selected.nama}* hari ini.`
+      )
+    : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -88,13 +94,13 @@ export default function OrtuPage() {
   return (
     <AppShell
       title="Komunikasi Orang Tua (1 Hari 1 Ortu)"
-      subtitle="Dokumentasi sapaan proaktif & bukti screenshot komunikasi wali santri"
+      subtitle="Dokumentasi sapaan proaktif, shortcut Chat WA, & bukti screenshot komunikasi wali santri"
     >
       <div className="grid gap-4 lg:grid-cols-5">
         {canInput && (
           <form onSubmit={handleSubmit} className="glass-card space-y-3.5 p-4 sm:p-5 lg:col-span-2">
             <div className="flex items-center gap-2">
-              <PhoneCall className="h-5 w-5 text-sky-500" />
+              <PhoneCall className="h-5 w-5 text-[var(--brand-primary)] dark:text-[var(--brand-accent)]" />
               <h2 className="text-base font-bold">Catat Komunikasi 1H1O</h2>
             </div>
             {msg && <p className="rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">{msg}</p>}
@@ -107,9 +113,22 @@ export default function OrtuPage() {
                 ))}
               </select>
               {selected && (selected.nama_ortu || selected.no_wa_ortu) && (
-                <p className="mt-1 text-[11px] font-medium text-sky-700 dark:text-sky-300">
-                  Wali: {selected.nama_ortu || "-"} {selected.no_wa_ortu ? `(${selected.no_wa_ortu})` : ""}
-                </p>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] dark:border-emerald-500/25 dark:bg-emerald-500/10">
+                  <span className="font-semibold text-emerald-900 dark:text-emerald-200">
+                    Wali: {selected.nama_ortu || "-"} {selected.no_wa_ortu ? `(${selected.no_wa_ortu})` : ""}
+                  </span>
+                  {selectedWaLink && (
+                    <a
+                      href={selectedWaLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-emerald-700"
+                    >
+                      <MessageCircle className="h-3 w-3" />
+                      Chat WA
+                    </a>
+                  )}
+                </div>
               )}
             </div>
             <div>
@@ -141,22 +160,41 @@ export default function OrtuPage() {
             {records.length === 0 ? (
               <p className="py-10 text-center text-xs text-slate-500">Belum ada komunikasi tercatat.</p>
             ) : (
-              records.map((r) => (
-                <div key={r.id} className="rounded-2xl border border-white/70 bg-white/55 p-3.5 dark:border-white/10 dark:bg-white/5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-bold">{r.nama_santri} <span className="text-xs font-normal text-slate-500">• Wali: {r.nama_ortu}</span></p>
-                      <p className="text-[11px] text-slate-500">{formatTanggalIndo(r.tanggal)} • {r.nama_musyrif}</p>
+              records.map((r) => {
+                const waLink = buildWaLink(
+                  r.no_wa_ortu,
+                  `Assalamu'alaikum Bapak/Ibu ${r.nama_ortu || "Wali Santri"}. Menginfokan lanjutan perkembangan ananda *${r.nama_santri}* (Kamar ${r.nama_kamar}): ${r.isi_laporan}`
+                );
+                return (
+                  <div key={r.id} className="rounded-2xl border border-white/70 bg-white/55 p-3.5 dark:border-white/10 dark:bg-white/5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold">{r.nama_santri} <span className="text-xs font-normal text-slate-500">• Wali: {r.nama_ortu}</span></p>
+                        <p className="text-[11px] text-slate-500">{formatTanggalIndo(r.tanggal)} • {r.nama_musyrif}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {waLink && (
+                          <a
+                            href={waLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700"
+                          >
+                            <MessageCircle className="h-3 w-3" />
+                            Chat WA
+                          </a>
+                        )}
+                        <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                          {r.media}
+                        </span>
+                      </div>
                     </div>
-                    <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-                      {r.media}
-                    </span>
+                    <p className="mt-2 text-xs">{r.isi_laporan}</p>
+                    {r.respon_ortu && <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">Respon: {r.respon_ortu}</p>}
+                    {r.bukti_url && <img src={r.bukti_url} alt="Bukti komunikasi" className="mt-2.5 max-h-48 rounded-xl object-contain" />}
                   </div>
-                  <p className="mt-2 text-xs">{r.isi_laporan}</p>
-                  {r.respon_ortu && <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">Respon: {r.respon_ortu}</p>}
-                  {r.bukti_url && <img src={r.bukti_url} alt="Bukti komunikasi" className="mt-2.5 max-h-48 rounded-xl object-contain" />}
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

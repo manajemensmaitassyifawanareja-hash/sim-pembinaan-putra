@@ -1,5 +1,5 @@
--- Skema Database Turso SIM Pembinaan Putra (11 Tabel)
--- Anda sudah membuat 11 tabel ini di Turso. File ini disimpan sebagai cadangan/referensi.
+-- Skema Database Turso TIM PEMBINAAN PUTRA (v3 — 14 Tabel)
+-- 11 tabel inti + 3 tabel v2/v3 (otomatis dibuat juga oleh lib/db-init.ts -> ensureExtraTables())
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -123,4 +123,40 @@ CREATE TABLE IF NOT EXISTS sop_konfirmasi (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   dibaca_pada DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(sop_id, user_id)
+);
+
+-- 3 Tabel Tambahan v2 & v3
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS paket_santri (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  santri_id INTEGER NOT NULL REFERENCES santri(id) ON DELETE CASCADE,
+  kamar_id INTEGER REFERENCES kamar(id) ON DELETE SET NULL,
+  tanggal_masuk DATE NOT NULL,
+  ekspedisi TEXT,
+  jenis_paket TEXT,
+  catatan TEXT,
+  status TEXT DEFAULT 'menunggu',
+  diterima_oleh INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  tanggal_diambil DATE,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS laundry_keluhan (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  santri_id INTEGER NOT NULL REFERENCES santri(id) ON DELETE CASCADE,
+  kamar_id INTEGER REFERENCES kamar(id) ON DELETE SET NULL,
+  pelapor_id INTEGER NOT NULL REFERENCES users(id),
+  tanggal DATE NOT NULL,
+  jenis_keluhan TEXT NOT NULL,
+  deskripsi TEXT NOT NULL,
+  vendor_laundry TEXT,
+  status TEXT DEFAULT 'dilaporkan',
+  tindak_lanjut TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );

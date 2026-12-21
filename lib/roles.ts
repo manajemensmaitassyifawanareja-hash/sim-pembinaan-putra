@@ -50,6 +50,10 @@ export function hasRole(user: Pick<SessionUser, "role_utama" | "role_tambahan">,
   return roles.some((r) => owned.includes(r));
 }
 
+export function isMasterDev(user: Pick<SessionUser, "role_utama" | "role_tambahan">): boolean {
+  return hasRole(user, "master_developer");
+}
+
 export function formatAmanahBadge(user: Pick<SessionUser, "role_utama" | "role_tambahan" | "angkatan_binaan">): string {
   const labels = getUserRoles(user).map((r) => {
     const base = ROLE_LABEL[r] ?? r;
@@ -62,6 +66,10 @@ export function formatAmanahBadge(user: Pick<SessionUser, "role_utama" | "role_t
 }
 
 export function canManageMaster(user: SessionUser): boolean {
+  return hasRole(user, "master_developer", "admin_pembinaan");
+}
+
+export function canAccessAdmin(user: SessionUser): boolean {
   return hasRole(user, "master_developer", "admin_pembinaan");
 }
 
@@ -96,6 +104,28 @@ export function canHandleKesehatan(user: SessionUser): boolean {
   return hasRole(user, "master_developer", "pj_uks");
 }
 
+export function canUpdateLaundry(user: SessionUser): boolean {
+  return hasRole(user, "master_developer", "wks_pembinaan", "admin_pembinaan", "pj_angkatan");
+}
+
+export function normalizeWaNumber(raw: string | null | undefined): string {
+  if (!raw) return "";
+  let digits = String(raw).replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) {
+    digits = "62" + digits.slice(1);
+  } else if (digits.startsWith("8")) {
+    digits = "62" + digits;
+  }
+  return digits.length >= 9 ? digits : "";
+}
+
+export function buildWaLink(raw: string | null | undefined, message: string): string | null {
+  const num = normalizeWaNumber(raw);
+  if (!num) return null;
+  return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
+}
+
 export function getTodayWIB(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
@@ -103,6 +133,10 @@ export function getTodayWIB(): string {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+}
+
+export function getCurrentMonthWIB(): string {
+  return getTodayWIB().slice(0, 7);
 }
 
 export function formatTanggalIndo(dateStr: string | null | undefined): string {

@@ -12,9 +12,19 @@ import {
   FileText,
   ArrowRight,
   CalendarDays,
+  Package,
+  Shirt,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
-import { canMonitorMusyrif, canViewAllAngkatan, formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
+import {
+  canAccessAdmin,
+  canMonitorMusyrif,
+  canViewAllAngkatan,
+  formatTanggalIndo,
+  getTodayWIB,
+  hasRole,
+  type SessionUser,
+} from "@/lib/roles";
 
 interface MatriksRow {
   id: number;
@@ -28,6 +38,16 @@ interface MatriksRow {
   done_f2f: boolean;
   done_ortu: boolean;
   skor_persen: number;
+}
+
+interface Rekap5rBulananRow {
+  kamar_id: number;
+  nama_kamar: string;
+  angkatan: number;
+  nama_musyrif: string;
+  hari_lapor: number;
+  days_in_month: number;
+  persen: number;
 }
 
 interface GaleriItem {
@@ -50,6 +70,7 @@ interface SakitItem {
 
 interface DashboardData {
   tanggal: string;
+  month?: string;
   ringkasan: {
     total_musyrif: number;
     lengkap_100: number;
@@ -60,8 +81,11 @@ interface DashboardData {
     catatan_sensitif_hari_ini: number | null;
     sop_disetujui: number;
     sop_dibaca_saya: number;
+    paket_menunggu?: number;
+    laundry_open?: number;
   };
   matriks: MatriksRow[];
+  rekap_5r_bulanan?: Rekap5rBulananRow[];
   tugas_saya: {
     done_5r: boolean;
     done_visit: boolean;
@@ -89,70 +113,60 @@ export default function DashboardPage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
   const [tanggal, setTanggal] = useState(getTodayWIB());
-  const [angkatan, setAngkatan] = useState("");
-  const [mode, setMode] = useState<"monitor" | "musyrif">("monitor");
-  const [loading, setLoading] = useState(true);
-  const [previewFoto, setPreviewFoto] = useState<GaleriItem | null>(null);
+  const [filterAngkatan, setFilterAngkatan] = useState("");
+  const [mode, setMode] = useState<"pj" | "tugas">("pj");
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ tanggal });
-      if (angkatan) params.set("angkatan", angkatan);
-      const [meRes, dashRes] = await Promise.all([
-        fetch("/api/auth/me", { cache: "no-store" }),
-        fetch(`/api/dashboard?${params.toString()}`, { cache: "no-store" }),
-      ]);
-      const meJson = await meRes.json();
-      const dashJson = await dashRes.json();
-      if (meJson?.user) {
-        setUser(meJson.user);
-        const dual = hasRole(meJson.user, "musyrif") && hasRole(meJson.user, "pj_angkatan");
-        if (!dual && hasRole(meJson.user, "musyrif") && !canMonitorMusyrif(meJson.user)) {
-          setMode("musyrif");
-        }
+  const loadDashboard = useCallback(async (tgl: string, ang: string) => {
+    const qs = new URLSearchParams({ tanggal: tgl });
+    if (ang) qs.set("angkatan", ang);
+    const [meRes, dRes] = await Promise.all([
+      fetch("/api/auth/me", { cache: "no-store" }),
+      fetch(`/api/dashboard?${qs.toString()}`, { cache: "no-store" }),
+    ]);
+    const meJ = await meRes.json();
+    const dJ = await dRes.json();
+    if (meJ?.user) {
+      setUser(meJ.user);
+      const isBoth = hasRole(meJ.user, "musyrif") && hasRole(meJ.user, "pj_angkatan");
+      if (!isBoth && hasRole(meJ.user, "musyrif") && !canMonitorMusyrif(meJ.user) && !canViewAllAngkatan(meJ.user)) {
+        setMode("tugas");
       }
-      if (dashRes.ok) setData(dashJson);
-    } finally {
-      setLoading(false);
     }
-  }, [tanggal, angkatan]);
+    if (dJ?.ringkasan) setData(dJ);
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadDashboard(tanggal, filterAngkatan);
+  }, [tanggal, filterAngkatan, loadDashboard]);
 
-  const isDualRole = user ? hasRole(user, "musyrif") && hasRole(user, "pj_angkatan") : false;
-  const showMonitorView = user
-    ? (canMonitorMusyrif(user) || canViewAllAngkatan(user)) && (!isDualRole || mode === "monitor")
-    : false;
+  const isDualMode = user ? hasRole(user, "musyrif") && hasRole(user, "pj_angkatan") : false;
+  const isAllScope = user ? canViewAllAngkatan(user) : false;
 
   return (
     <AppShell
-      title="Dashboard Monitoring"
-      subtitle={`Rekap kepatuhan kinerja musyrif • ${formatTanggalIndo(tanggal)}`}
+      title="Dashboard Pembinaan"
+      subtitle={`Monitoring harian & ringkasan kepatuhan 5R bulanan — ${formatTanggalIndo(tanggal)}`}
     >
       <div className="space-y-4">
-        {/* Kontrol Tanggal, Angkatan & Switch Mode Ganda */}
+        {/* Filter Bar & Dual-Mode Switch */}
         <div className="glass-card flex flex-wrap items-center justify-between gap-3 p-3.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 rounded-xl border border-white/80 bg-white/70 px-3 py-1.5 text-xs dark:border-white/10 dark:bg-white/5">
-              <CalendarDays className="h-4 w-4 text-sky-500" />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <CalendarDays className="h-4 w-4 text-[var(--brand-primary)] dark:text-[var(--brand-accent)]" />
               <input
                 type="date"
+                className="glass-input w-auto py-1.5 text-xs"
                 value={tanggal}
                 onChange={(e) => setTanggal(e.target.value)}
-                className="bg-transparent font-medium outline-none"
               />
             </div>
-
-            {user && canViewAllAngkatan(user) && (
+            {isAllScope && (
               <select
-                value={angkatan}
-                onChange={(e) => setAngkatan(e.target.value)}
-                className="glass-input w-auto py-1.5 text-xs font-medium"
+                className="glass-input w-auto py-1.5 text-xs"
+                value={filterAngkatan}
+                onChange={(e) => setFilterAngkatan(e.target.value)}
               >
-                <option value="">Semua Angkatan (10–12)</option>
+                <option value="">Semua Angkatan</option>
                 <option value="10">Kelas 10</option>
                 <option value="11">Kelas 11</option>
                 <option value="12">Kelas 12</option>
@@ -160,327 +174,230 @@ export default function DashboardPage() {
             )}
           </div>
 
-          {isDualRole && (
-            <div className="inline-flex rounded-xl border border-white/80 bg-white/60 p-1 text-xs font-semibold dark:border-white/10 dark:bg-white/5">
+          {isDualMode && (
+            <div className="inline-flex rounded-xl border border-rose-200/70 bg-white/70 p-1 dark:border-white/15 dark:bg-white/5">
               <button
-                onClick={() => setMode("monitor")}
-                className={`rounded-lg px-3 py-1.5 transition ${
-                  mode === "monitor"
-                    ? "bg-sky-500 text-white shadow-sm"
-                    : "text-slate-600 dark:text-slate-300"
+                type="button"
+                onClick={() => setMode("pj")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  mode === "pj" ? "bg-[var(--brand-primary)] text-white" : "text-slate-600 dark:text-slate-300"
                 }`}
               >
-                Pantauan Angkatan (PJ)
+                Pantauan PJ
               </button>
               <button
-                onClick={() => setMode("musyrif")}
-                className={`rounded-lg px-3 py-1.5 transition ${
-                  mode === "musyrif"
-                    ? "bg-indigo-500 text-white shadow-sm"
-                    : "text-slate-600 dark:text-slate-300"
+                type="button"
+                onClick={() => setMode("tugas")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  mode === "tugas" ? "bg-[var(--brand-primary)] text-white" : "text-slate-600 dark:text-slate-300"
                 }`}
               >
-                Tugas Harian Saya (Musyrif)
+                Tugas Saya
               </button>
             </div>
           )}
         </div>
 
-        {loading || !data ? (
-          <div className="glass-card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-            Memuat data pemantauan...
-          </div>
-        ) : (
-          <>
-            {/* Kartu Statistik */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <div className="glass-card p-4">
-                <div className="flex items-center justify-between text-sky-600 dark:text-sky-300">
-                  <span className="text-xs font-semibold">Laporan Lengkap</span>
-                  <Users className="h-4 w-4" />
-                </div>
-                <p className="mt-2 text-2xl font-bold">
-                  {data.ringkasan.lengkap_100}
-                  <span className="text-sm font-medium text-slate-500">
-                    {" "}
-                    / {data.ringkasan.total_musyrif}
-                  </span>
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  Musyrif 100% lapor hari ini
-                </p>
+        {/* KPI Cards */}
+        {data && (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="glass-card p-4">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Musyrif Lengkap</span>
+                <Users className="h-4 w-4 text-[var(--brand-primary)] dark:text-[var(--brand-accent)]" />
               </div>
-
-              <div className="glass-card p-4">
-                <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-300">
-                  <span className="text-xs font-semibold">5R Terlapor</span>
-                  <Camera className="h-4 w-4" />
-                </div>
-                <p className="mt-2 text-2xl font-bold">
-                  {data.ringkasan.lapor_5r}
-                  <span className="text-sm font-medium text-slate-500">
-                    {" "}
-                    / {data.ringkasan.total_musyrif}
-                  </span>
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  Kamar bersih + foto bukti
-                </p>
-              </div>
-
-              <div className="glass-card p-4">
-                <div className="flex items-center justify-between text-rose-600 dark:text-rose-300">
-                  <span className="text-xs font-semibold">Santri Sakit Aktif</span>
-                  <HeartPulse className="h-4 w-4" />
-                </div>
-                <p className="mt-2 text-2xl font-bold">{data.ringkasan.santri_sakit_aktif}</p>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  Belum berstatus sembuh
-                </p>
-              </div>
-
-              {data.ringkasan.catatan_sensitif_hari_ini !== null ? (
-                <div className="glass-card p-4">
-                  <div className="flex items-center justify-between text-amber-600 dark:text-amber-300">
-                    <span className="text-xs font-semibold">1H1S Sensitif</span>
-                    <ShieldAlert className="h-4 w-4" />
-                  </div>
-                  <p className="mt-2 text-2xl font-bold">
-                    {data.ringkasan.catatan_sensitif_hari_ini}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    Perlu perhatian WKS / PJ
-                  </p>
-                </div>
-              ) : (
-                <div className="glass-card p-4">
-                  <div className="flex items-center justify-between text-indigo-600 dark:text-indigo-300">
-                    <span className="text-xs font-semibold">SOP Dibaca</span>
-                    <FileText className="h-4 w-4" />
-                  </div>
-                  <p className="mt-2 text-2xl font-bold">
-                    {data.ringkasan.sop_dibaca_saya}
-                    <span className="text-sm font-medium text-slate-500">
-                      {" "}
-                      / {data.ringkasan.sop_disetujui}
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    Konfirmasi SOP Anda
-                  </p>
-                </div>
-              )}
+              <p className="mt-2 text-2xl font-extrabold">{data.ringkasan.lengkap_100}/{data.ringkasan.total_musyrif}</p>
             </div>
 
-            {/* Mode Tugas Harian Musyrif */}
-            {data.tugas_saya && !showMonitorView && (
-              <div className="glass-card p-4 sm:p-5">
-                <h2 className="text-base font-bold">Checklist Tugas Harian Saya</h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Klik menu untuk langsung mengisi laporan cepat hari ini.
-                </p>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {[
-                    { label: "Pendampingan 5R (Ceklis + Foto)", done: data.tugas_saya.done_5r, href: "/5r" },
-                    { label: "Room Visit Kamar", done: data.tugas_saya.done_visit, href: "/room-visit" },
-                    { label: "Ibadah & Sekolah", done: data.tugas_saya.done_ibadah, href: "/ibadah" },
-                    { label: "Face to Face (1 Hari 1 Santri)", done: data.tugas_saya.done_f2f, href: "/face-to-face" },
-                    { label: "Komunikasi Ortu (1 Hari 1 Ortu)", done: data.tugas_saya.done_ortu, href: "/ortu" },
-                  ].map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className="flex items-center justify-between rounded-2xl border border-white/80 bg-white/60 p-3.5 transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
-                    >
-                      <div>
-                        <p className="text-sm font-semibold">{item.label}</p>
-                        <div className="mt-1.5">
-                          <StatusPill done={item.done} />
-                        </div>
-                      </div>
-                      <ArrowRight className="h-4 w-4 text-slate-400" />
-                    </Link>
-                  ))}
-                </div>
+            <div className="glass-card p-4">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Lapor 5R Hari Ini</span>
+                <Camera className="h-4 w-4 text-emerald-600" />
               </div>
-            )}
+              <p className="mt-2 text-2xl font-extrabold">{data.ringkasan.lapor_5r}</p>
+            </div>
 
-            {/* Matriks Kepatuhan Musyrif untuk WKS / PJ Angkatan */}
-            {showMonitorView && (
-              <div className="glass-card overflow-hidden">
-                <div className="border-b border-white/60 px-4 py-3.5 sm:px-5 dark:border-white/10">
-                  <h2 className="text-base font-bold">Matriks Kepatuhan Harian Musyrif</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Status hijau menandakan laporan sudah dikirim hari ini.
+            <Link href="/kesehatan" className="glass-card block p-4 hover:border-rose-300">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Santri Sakit Aktif</span>
+                <HeartPulse className="h-4 w-4 text-rose-500" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-rose-600 dark:text-rose-300">{data.ringkasan.santri_sakit_aktif}</p>
+            </Link>
+
+            <Link href="/paket" className="glass-card block p-4 hover:border-amber-300">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Paket Menunggu</span>
+                <Package className="h-4 w-4 text-amber-600" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-amber-600 dark:text-amber-300">{data.ringkasan.paket_menunggu ?? 0}</p>
+            </Link>
+
+            <Link href="/laundry" className="glass-card block p-4 hover:border-rose-300">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Laundry Terbuka</span>
+                <Shirt className="h-4 w-4 text-[var(--brand-primary)] dark:text-[var(--brand-accent)]" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold">{data.ringkasan.laundry_open ?? 0}</p>
+            </Link>
+
+            <Link href="/sop" className="glass-card block p-4 hover:border-sky-300">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>SOP Dibaca</span>
+                <FileText className="h-4 w-4 text-sky-600" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold">{data.ringkasan.sop_dibaca_saya}/{data.ringkasan.sop_disetujui}</p>
+            </Link>
+          </div>
+        )}
+
+        {/* Alert 1H1S Sensitif (hanya WKS / PJ Angkatan / Master Dev) */}
+        {data && data.ringkasan.catatan_sensitif_hari_ini !== null && data.ringkasan.catatan_sensitif_hari_ini > 0 && (
+          <Link
+            href="/face-to-face"
+            className="glass-card flex items-center justify-between gap-3 border-amber-300 bg-amber-50/80 p-3.5 text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <ShieldAlert className="h-4 w-4" />
+              Ada {data.ringkasan.catatan_sensitif_hari_ini} catatan 1H1S sensitif hari ini yang memerlukan perhatian pembinaan.
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0" />
+          </Link>
+        )}
+
+        {/* Mode Tugas Saya */}
+        {mode === "tugas" && data?.tugas_saya && (
+          <section className="glass-card p-5">
+            <h2 className="text-base font-extrabold">Checklist Tugas Harian Saya</h2>
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              {[
+                { label: "Pendampingan 5R", done: data.tugas_saya.done_5r, href: "/5r" },
+                { label: "Room Visit", done: data.tugas_saya.done_visit, href: "/room-visit" },
+                { label: "Ibadah & Sekolah", done: data.tugas_saya.done_ibadah, href: "/ibadah" },
+                { label: "1H1S (F2F)", done: data.tugas_saya.done_f2f, href: "/face-to-face" },
+                { label: "Komunikasi Ortu", done: data.tugas_saya.done_ortu, href: "/ortu" },
+              ].map((t) => (
+                <Link key={t.href} href={t.href} className="rounded-2xl border border-rose-200/70 bg-white/70 p-3.5 hover:bg-white dark:border-white/10 dark:bg-white/5">
+                  <p className="text-xs font-bold">{t.label}</p>
+                  <div className="mt-2"><StatusPill done={t.done} /></div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Mode Pantauan PJ / WKS / Admin */}
+        {mode === "pj" && data && (
+          <section className="glass-card overflow-hidden p-0">
+            <div className="border-b border-rose-100/80 px-4 py-3 dark:border-white/10">
+              <h2 className="text-base font-extrabold">Matriks Pelaporan Harian Musyrif</h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[var(--brand-primary)] text-[11px] uppercase text-white">
+                  <tr>
+                    <th className="px-4 py-2.5">Musyrif &amp; Kamar</th>
+                    <th className="px-3 py-2.5">5R</th>
+                    <th className="px-3 py-2.5">Visit</th>
+                    <th className="px-3 py-2.5">Ibadah</th>
+                    <th className="px-3 py-2.5">1H1S</th>
+                    <th className="px-3 py-2.5">Ortu</th>
+                    <th className="px-4 py-2.5 text-right">Skor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rose-100/70 dark:divide-white/10">
+                  {data.matriks.map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-4 py-2.5">
+                        <div className="font-bold">{m.nama}</div>
+                        <div className="text-[11px] text-slate-500">
+                          Kamar: {m.daftar_kamar} {m.angkatan ? `· Kls ${m.angkatan}` : ""}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5"><StatusPill done={m.done_5r} /></td>
+                      <td className="px-3 py-2.5"><StatusPill done={m.done_visit} /></td>
+                      <td className="px-3 py-2.5"><StatusPill done={m.done_ibadah} /></td>
+                      <td className="px-3 py-2.5"><StatusPill done={m.done_f2f} /></td>
+                      <td className="px-3 py-2.5"><StatusPill done={m.done_ortu} /></td>
+                      <td className="px-4 py-2.5 text-right font-extrabold">{m.skor_persen}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* Ringkasan Kepatuhan 5R Bulanan */}
+        {data?.rekap_5r_bulanan && data.rekap_5r_bulanan.length > 0 && (
+          <section className="glass-card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold">Ringkasan Kepatuhan 5R Bulanan ({data.month})</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Total hari melapor 5R per kamar bulan ini.
+                </p>
+              </div>
+              {user && canAccessAdmin(user) && (
+                <Link href="/admin" className="glass-btn-secondary px-3 py-1.5 text-xs">
+                  Buka Matriks 31 Hari &amp; PDF
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {data.rekap_5r_bulanan.slice(0, 12).map((row) => (
+                <div key={row.kamar_id} className="rounded-xl border border-rose-200/70 bg-white/70 p-3 dark:border-white/10 dark:bg-white/5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-extrabold">Kamar {row.nama_kamar}</span>
+                    <span className="font-bold text-[var(--brand-primary)] dark:text-[var(--brand-accent)]">
+                      {row.persen}%
+                    </span>
+                  </div>
+                  <p className="truncate text-[11px] text-slate-500">{row.nama_musyrif}</p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-rose-100 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.min(100, row.persen)}%`,
+                        backgroundColor: row.persen >= 80 ? "#059669" : row.persen >= 50 ? "#d97706" : "#be123c",
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 text-[10.5px] text-slate-500">
+                    {row.hari_lapor}/{row.days_in_month} hari
                   </p>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-xs">
-                    <thead className="bg-slate-900/5 text-[11px] uppercase tracking-wide text-slate-600 dark:bg-white/5 dark:text-slate-300">
-                      <tr>
-                        <th className="px-4 py-3">Musyrif / Kamar</th>
-                        <th className="px-3 py-3 text-center">5R</th>
-                        <th className="px-3 py-3 text-center">Room Visit</th>
-                        <th className="px-3 py-3 text-center">Ibadah &amp; Sekolah</th>
-                        <th className="px-3 py-3 text-center">1H1S</th>
-                        <th className="px-3 py-3 text-center">1H1O</th>
-                        <th className="px-4 py-3 text-right">Skor</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/50 dark:divide-white/10">
-                      {data.matriks.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                            Belum ada akun Musyrif yang terdaftar. Tambahkan melalui menu Master Data.
-                          </td>
-                        </tr>
-                      ) : (
-                        data.matriks.map((m) => (
-                          <tr key={m.id} className="hover:bg-white/40 dark:hover:bg-white/5">
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-2">
-                                <span className="font-semibold text-slate-900 dark:text-white">
-                                  {m.nama}
-                                </span>
-                                {m.is_pj_juga && (
-                                  <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
-                                    +PJ
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Kls {m.angkatan ?? "-"} • {m.daftar_kamar}
-                              </p>
-                            </td>
-                            <td className="px-3 py-3 text-center"><StatusPill done={m.done_5r} /></td>
-                            <td className="px-3 py-3 text-center"><StatusPill done={m.done_visit} /></td>
-                            <td className="px-3 py-3 text-center"><StatusPill done={m.done_ibadah} /></td>
-                            <td className="px-3 py-3 text-center"><StatusPill done={m.done_f2f} /></td>
-                            <td className="px-3 py-3 text-center"><StatusPill done={m.done_ortu} /></td>
-                            <td className="px-4 py-3 text-right font-bold">
-                              <span
-                                className={
-                                  m.skor_persen === 100
-                                    ? "text-emerald-600 dark:text-emerald-400"
-                                    : m.skor_persen >= 60
-                                      ? "text-amber-600 dark:text-amber-400"
-                                      : "text-rose-600 dark:text-rose-400"
-                                }
-                              >
-                                {m.skor_persen}%
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
+              ))}
+            </div>
+          </section>
+        )}
 
-            {/* Galeri Foto 5R & Santri Sakit */}
-            <div className="grid gap-4 lg:grid-cols-3">
-              {showMonitorView && (
-                <div className="glass-card p-4 lg:col-span-2">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-base font-bold">Galeri Bukti Foto 5R</h2>
-                    <Link href="/5r" className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-300">
-                      Lihat semua
-                    </Link>
-                  </div>
-                  {data.galeri_5r.length === 0 ? (
-                    <p className="mt-6 text-center text-xs text-slate-500">
-                      Belum ada foto 5R masuk pada tanggal ini.
-                    </p>
+        {/* Galeri Foto 5R Hari Ini */}
+        {data && data.galeri_5r.length > 0 && (
+          <section className="glass-card p-4">
+            <h2 className="text-base font-extrabold">Galeri Foto 5R Hari Ini</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {data.galeri_5r.map((g) => (
+                <div key={g.id} className="overflow-hidden rounded-2xl border border-rose-200/70 bg-white/75 dark:border-white/10 dark:bg-white/5">
+                  {g.foto_url ? (
+                    <img src={g.foto_url} alt={g.nama_kamar} className="h-44 w-full object-cover" />
                   ) : (
-                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {data.galeri_5r.map((g) => (
-                        <button
-                          key={g.id}
-                          onClick={() => setPreviewFoto(g)}
-                          className="group overflow-hidden rounded-2xl border border-white/70 bg-white/50 text-left transition hover:shadow-md dark:border-white/10 dark:bg-white/5"
-                        >
-                          <img
-                            src={g.foto_url}
-                            alt={g.nama_kamar}
-                            className="h-28 w-full object-cover transition group-hover:scale-105"
-                          />
-                          <div className="p-2">
-                            <p className="truncate text-xs font-semibold">{g.nama_kamar}</p>
-                            <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                              Kls {g.angkatan} • {g.nama_musyrif}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
+                    <div className="flex h-44 items-center justify-center bg-slate-100 text-xs text-slate-400 dark:bg-white/5">
+                      Tanpa Foto
                     </div>
                   )}
-                </div>
-              )}
-
-              <div className={`glass-card p-4 ${showMonitorView ? "" : "lg:col-span-3"}`}>
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold">Santri Sakit Aktif</h2>
-                  <Link href="/kesehatan" className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-300">
-                    Kelola
-                  </Link>
-                </div>
-                {data.santri_sakit.length === 0 ? (
-                  <p className="mt-6 text-center text-xs text-slate-500">
-                    Alhamdulillah, tidak ada santri sakit aktif.
-                  </p>
-                ) : (
-                  <div className="mt-3 space-y-2.5">
-                    {data.santri_sakit.slice(0, 6).map((s) => (
-                      <div
-                        key={s.id}
-                        className="rounded-xl border border-white/70 bg-white/55 p-3 dark:border-white/10 dark:bg-white/5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-xs font-bold">{s.nama_santri}</p>
-                          <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                            {s.status_penanganan.replaceAll("_", " ")}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                          {s.nama_kamar} (Kls {s.angkatan}) • {s.keluhan}
-                        </p>
-                      </div>
-                    ))}
+                  <div className="p-3">
+                    <p className="text-xs font-extrabold">Kamar {g.nama_kamar} · Kls {g.angkatan}</p>
+                    <p className="text-[11px] text-slate-500">{g.nama_musyrif}</p>
+                    {g.catatan && <p className="mt-1 text-[11px]">{g.catatan}</p>}
                   </div>
-                )}
-              </div>
+                </div>
+              ))}
             </div>
-          </>
+          </section>
         )}
       </div>
-
-      {previewFoto && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
-          onClick={() => setPreviewFoto(null)}
-        >
-          <div className="glass-panel max-w-lg p-4" onClick={(e) => e.stopPropagation()}>
-            <img
-              src={previewFoto.foto_url}
-              alt={previewFoto.nama_kamar}
-              className="max-h-[70vh] w-full rounded-2xl object-contain"
-            />
-            <div className="mt-3 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-bold">{previewFoto.nama_kamar} (Kls {previewFoto.angkatan})</p>
-                <p className="text-xs text-slate-500 dark:text-slate-300">
-                  {previewFoto.nama_musyrif} {previewFoto.catatan ? `• ${previewFoto.catatan}` : ""}
-                </p>
-              </div>
-              <button onClick={() => setPreviewFoto(null)} className="glass-btn-secondary">
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </AppShell>
   );
 }
