@@ -16,6 +16,7 @@ import {
   Shirt,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import DashboardBarChart from "@/components/DashboardBarChart";
 import {
   canAccessAdmin,
   canMonitorMusyrif,
@@ -397,6 +398,7 @@ export default function DashboardPage() {
             </div>
           </section>
         )}
+        <DashboardBarChart />
       </div>
     </AppShell>
   );

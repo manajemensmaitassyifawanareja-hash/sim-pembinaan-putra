@@ -64,6 +64,8 @@ export default function AdminPage() {
 
   // Monthly 5R Matrix
   const [month, setMonth] = useState(getCurrentMonthWIB());
+  const [periodMode, setPeriodMode] = useState<"all" | "month" | "year">("all");
+  const [periodYear, setPeriodYear] = useState(getTodayWIB().slice(0, 4));
   const [daysInMonth, setDaysInMonth] = useState(31);
   const [matrix, setMatrix] = useState<MatrixRow[]>([]);
 
@@ -160,6 +162,13 @@ export default function AdminPage() {
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return records.filter((r) => {
+      if (periodMode !== "all") {
+        const rawDate = String(r.tanggal ?? r.tanggal_masuk ?? r.created_at ?? "").slice(0, 10);
+        if (rawDate) {
+          if (periodMode === "month" && !rawDate.startsWith(month)) return false;
+          if (periodMode === "year" && !rawDate.startsWith(periodYear)) return false;
+        }
+      }
       if (fAngkatan && String(r.angkatan ?? r.angkatan_binaan ?? "") !== fAngkatan) return false;
       if (fKamar && String(r.nama_kamar ?? "") !== fKamar) return false;
       if (fStatus) {
@@ -172,7 +181,7 @@ export default function AdminPage() {
       }
       return true;
     });
-  }, [records, q, fAngkatan, fKamar, fStatus]);
+  }, [records, q, fAngkatan, fKamar, fStatus, periodMode, month, periodYear]);
 
   function handleDownloadTemplate() {
     const wb = buildTemplateWorkbook(activeMod);
@@ -554,7 +563,7 @@ export default function AdminPage() {
               <h1 className="text-lg font-extrabold text-[#7e0f26]">{branding.app_name}</h1>
               <p className="text-xs text-slate-600">{branding.slogan}</p>
               <p className="text-xs font-semibold text-slate-800">
-                Rekap Kepatuhan 5R Bulanan — Periode {month}
+                Rekap {meta.label} — Periode {periodMode === "year" ? `Tahun ${periodYear}` : periodMode === "month" ? `Bulan ${month}` : "Semua Waktu"}
               </p>
             </div>
           </div>
@@ -611,6 +620,10 @@ export default function AdminPage() {
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 Export .xlsx
               </button>
+              <button type="button" onClick={() => window.print()} className="glass-btn-secondary px-3 py-1.5 text-xs">
+                <Printer className="h-3.5 w-3.5" />
+                Cetak Rekap
+              </button>
               {selectedIds.length > 0 && (
                 <button
                   type="button"
@@ -648,6 +661,41 @@ export default function AdminPage() {
               </button>
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-100/80 bg-white/55 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+            <span className="font-bold text-slate-600 dark:text-slate-300">Rekap Periode:</span>
+            <select
+              className="glass-input w-auto py-1 text-xs"
+              value={periodMode}
+              onChange={(e) => setPeriodMode(e.target.value as "all" | "month" | "year")}
+            >
+              <option value="all">Semua Waktu</option>
+              <option value="month">Per Bulan</option>
+              <option value="year">Per Tahun</option>
+            </select>
+            {periodMode === "month" && (
+              <input
+                type="month"
+                className="glass-input w-auto py-1 text-xs"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+              />
+            )}
+            {periodMode === "year" && (
+              <select
+                className="glass-input w-auto py-1 text-xs"
+                value={periodYear}
+                onChange={(e) => setPeriodYear(e.target.value)}
+              >
+                {[2024, 2025, 2026, 2027, 2028].map((y) => (
+                  <option key={y} value={String(y)}>{y}</option>
+                ))}
+              </select>
+            )}
+            <span className="ml-auto text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Menampilkan {filtered.length} baris
+            </span>
+          </div>
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">

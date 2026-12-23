@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/turso";
 import { requireSession } from "@/lib/auth";
 import { ensureExtraTables } from "@/lib/db-init";
-import { canAccessAdmin, canViewAllAngkatan, getTodayWIB } from "@/lib/roles";
+import { canAccessAdmin, canManagePaket, canViewAllAngkatan, getTodayWIB } from "@/lib/roles";
+import { dispatchTelegramEvent } from "@/lib/telegram";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,6 +57,8 @@ export async function GET(req: Request) {
   const res = await db.execute({ sql, args });
   return NextResponse.json({
     menunggu_count: menungguCount,
+    can_manage: canManagePaket(auth.user),
+    can_delete: canAccessAdmin(auth.user),
     records: res.rows.map((r) => ({
       id: Number(r.id),
       santri_id: Number(r.santri_id),
@@ -80,6 +83,12 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
+  if (!canManagePaket(auth.user)) {
+    return NextResponse.json(
+      { error: "Mode lihat saja. Input paket khusus Tim Sarana, Admin Pembinaan, atau Master Developer." },
+      { status: 403 }
+    );
+  }
   await ensureExtraTables();
 
   const body = await req.json();
@@ -117,12 +126,37 @@ export async function POST(req: Request) {
       status === "diambil" ? getTodayWIB() : null,
     ],
   });
+  // Kirim notif Telegram jika diaktifkan di /master (tidak memblokir respon)
+  try {
+    const infoRes = await db.execute({
+      sql: `SELECT s.nama AS nama_santri, s.angkatan, COALESCE(k.nama_kamar, '-') AS nama_kamar
+            FROM santri s LEFT JOIN kamar k ON k.id = COALESCE(?, s.kamar_id)
+            WHERE s.id = ? LIMIT 1`,
+      args: [resolvedKamarId, santriId],
+    });
+    const info = infoRes.rows[0];
+    if (info) {
+      await dispatchTelegramEvent(
+        "paket_masuk",
+        `📦 Paket Baru Masuk\nSantri: ${String(info.nama_santri)} (Kamar ${String(info.nama_kamar)} · Kls ${String(info.angkatan)})\nEkspedisi: ${ekspedisi || "-"}\nJenis: ${jenisPaket || "-"}\nCatatan: ${catatan || "-"}\nDicatat oleh: ${auth.user.nama}`
+      );
+    }
+  } catch {
+    // Abaikan kegagalan notif agar penyimpanan paket tetap berhasil
+  }
+
   return NextResponse.json({ ok: true, id: Number(ins.lastInsertRowid) });
 }
 
 export async function PATCH(req: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
+  if (!canManagePaket(auth.user)) {
+    return NextResponse.json(
+      { error: "Mode lihat saja. Perubahan status paket khusus Tim Sarana, Admin Pembinaan, atau Master Developer." },
+      { status: 403 }
+    );
+  }
   await ensureExtraTables();
 
   const body = await req.json();
@@ -142,6 +176,28 @@ export async function PATCH(req: Request) {
           WHERE id = ?`,
     args: [status, status === "diambil" ? getTodayWIB() : null, catatan, id],
   });
+  if (status === "diambil") {
+    try {
+      const infoRes = await db.execute({
+        sql: `SELECT s.nama AS nama_santri, COALESCE(k.nama_kamar, '-') AS nama_kamar
+              FROM paket_santri p
+              JOIN santri s ON s.id = p.santri_id
+              LEFT JOIN kamar k ON k.id = COALESCE(p.kamar_id, s.kamar_id)
+              WHERE p.id = ? LIMIT 1`,
+        args: [id],
+      });
+      const info = infoRes.rows[0];
+      if (info) {
+        await dispatchTelegramEvent(
+          "paket_diambil",
+          `✅ Paket Sudah Diambil\nSantri: ${String(info.nama_santri)} (Kamar ${String(info.nama_kamar)})\nDiperbarui oleh: ${auth.user.nama}`
+        );
+      }
+    } catch {
+      // Abaikan kegagalan notif
+    }
+  }
+
   return NextResponse.json({ ok: true });
 }
 

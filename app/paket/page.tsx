@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { CheckCircle2, MessageCircle, Package, Plus, Search, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, MessageCircle, Package, Plus, Search, Trash2 } from "lucide-react";
 import { buildWaLink, formatTanggalIndo, getTodayWIB } from "@/lib/roles";
 
 interface PaketRecord {
@@ -43,6 +43,8 @@ export default function PaketPage() {
   const [santriList, setSantriList] = useState<SantriOption[]>([]);
   const [kamarList, setKamarList] = useState<KamarOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const [canManage, setCanManage] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -71,6 +73,8 @@ export default function PaketPage() {
       const sData = await sRes.json();
       const kData = await kRes.json();
       setRecords(pData.records || []);
+      setCanManage(Boolean(pData.can_manage));
+      setCanDelete(Boolean(pData.can_delete));
       setSantriList(sData.santri || []);
       setKamarList(kData.kamar || []);
     } finally {
@@ -147,7 +151,17 @@ export default function PaketPage() {
       subtitle="Pencatatan kiriman paket masuk, status pengambilan, dan pengingat WhatsApp orang tua"
     >
       <div className="space-y-4">
-        {/* Form Tambah Paket */}
+        {/* Form Tambah Paket (khusus Tim Sarana / Admin / Master) */}
+        {!loading && !canManage && (
+          <section className="glass-card flex items-center gap-3 border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <Eye className="h-4 w-4 shrink-0" />
+            <div>
+              <span className="font-bold">Mode Lihat Saja.</span> Input paket masuk dan pembaruan status pengambilan dikelola oleh <span className="font-bold">Tim Sarana</span> (atau Admin Pembinaan).
+            </div>
+          </section>
+        )}
+
+        {canManage && (
         <section className="glass-card p-5">
           <div className="flex items-center gap-2">
             <Package className="h-5 w-5 text-[var(--brand-primary)] dark:text-[var(--brand-accent)]" />
@@ -225,6 +239,7 @@ export default function PaketPage() {
             <p className="mt-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">{msg}</p>
           )}
         </section>
+        )}
 
         {/* Search & Filter */}
         <section className="glass-card p-4">
@@ -333,29 +348,33 @@ export default function PaketPage() {
                                 Chat WA
                               </a>
                             )}
-                            {r.status === "menunggu" ? (
+                            {canManage && (
+                              r.status === "menunggu" ? (
+                                <button
+                                  onClick={() => markStatus(r.id, "diambil")}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--brand-primary)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-90"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Tandai Diambil
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => markStatus(r.id, "menunggu")}
+                                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold hover:bg-white/60 dark:border-white/20"
+                                >
+                                  Kembalikan
+                                </button>
+                              )
+                            )}
+                            {canDelete && (
                               <button
-                                onClick={() => markStatus(r.id, "diambil")}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[var(--brand-primary)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-90"
+                                onClick={() => deleteRecord(r.id)}
+                                className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300"
+                                title="Hapus (Admin)"
                               >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Tandai Diambil
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => markStatus(r.id, "menunggu")}
-                                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold hover:bg-white/60 dark:border-white/20"
-                              >
-                                Kembalikan
+                                <Trash2 className="h-3.5 w-3.5" />
                               </button>
                             )}
-                            <button
-                              onClick={() => deleteRecord(r.id)}
-                              className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300"
-                              title="Hapus (Admin)"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
                           </div>
                         </td>
                       </tr>

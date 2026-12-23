@@ -3,6 +3,7 @@ export type RoleCode =
   | "wks_pembinaan"
   | "admin_pembinaan"
   | "pj_uks"
+  | "tim_sarana"
   | "pj_angkatan"
   | "musyrif";
 
@@ -20,6 +21,7 @@ export const ALL_ROLES: { code: RoleCode; label: string; shortLabel: string; but
   { code: "wks_pembinaan", label: "WKS Pembinaan", shortLabel: "WKS", butuhAngkatan: false },
   { code: "admin_pembinaan", label: "Admin Pembinaan", shortLabel: "Admin", butuhAngkatan: false },
   { code: "pj_uks", label: "PJ UKS / Kesehatan", shortLabel: "PJ UKS", butuhAngkatan: false },
+  { code: "tim_sarana", label: "Tim Sarana (Paket & Sarpras)", shortLabel: "Tim Sarana", butuhAngkatan: false },
   { code: "pj_angkatan", label: "PJ Angkatan", shortLabel: "PJ Angkatan", butuhAngkatan: true },
   { code: "musyrif", label: "Musyrif (Wali Kamar)", shortLabel: "Musyrif", butuhAngkatan: true },
 ];
@@ -29,6 +31,7 @@ export const ROLE_LABEL: Record<string, string> = {
   wks_pembinaan: "WKS Pembinaan",
   admin_pembinaan: "Admin Pembinaan",
   pj_uks: "PJ UKS",
+  tim_sarana: "Tim Sarana",
   pj_angkatan: "PJ Angkatan",
   musyrif: "Musyrif",
 };
@@ -74,7 +77,7 @@ export function canAccessAdmin(user: SessionUser): boolean {
 }
 
 export function canViewAllAngkatan(user: SessionUser): boolean {
-  return hasRole(user, "master_developer", "wks_pembinaan", "admin_pembinaan");
+  return hasRole(user, "master_developer", "wks_pembinaan", "admin_pembinaan", "tim_sarana");
 }
 
 export function canMonitorMusyrif(user: SessionUser): boolean {
@@ -102,6 +105,10 @@ export function canAccessKesehatan(user: SessionUser): boolean {
 
 export function canHandleKesehatan(user: SessionUser): boolean {
   return hasRole(user, "master_developer", "pj_uks");
+}
+
+export function canManagePaket(user: SessionUser): boolean {
+  return hasRole(user, "master_developer", "admin_pembinaan", "tim_sarana");
 }
 
 export function canUpdateLaundry(user: SessionUser): boolean {
