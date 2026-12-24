@@ -10,6 +10,7 @@ import {
   Sparkles,
   DoorOpen,
   BookOpenCheck,
+  MoonStar,
   HeartPulse,
   MessageCircleHeart,
   PhoneCall,
@@ -169,6 +170,7 @@ export default function AppShell({ title, subtitle, children }: AppShellProps) {
         { href: "/5r", label: "Pendampingan 5R", icon: Sparkles, show: true, badge: 0 },
         { href: "/room-visit", label: "Room Visit", icon: DoorOpen, show: true, badge: 0 },
         { href: "/ibadah", label: "Ibadah & Sekolah", icon: BookOpenCheck, show: true, badge: 0 },
+        { href: "/ribat", label: "Ribat Malam", icon: MoonStar, show: true, badge: 0 },
         { href: "/kesehatan", label: "Kesehatan Murid", icon: HeartPulse, show: true, badge: 0 },
         {
           href: "/face-to-face",

@@ -76,6 +76,7 @@ export async function POST(req: Request) {
   const cfg = await getTelegramConfig();
   const token = String(body?.bot_token || "").trim() || cfg.bot_token;
   const chatId = String(body?.chat_id || "").trim() || cfg.chats[groupKey];
+  const threadId = String(body?.message_thread_id ?? "").trim() || cfg.default_topics?.[groupKey] || "";
 
   if (!token) {
     return NextResponse.json({ error: "Bot Token belum diisi." }, { status: 400 });
@@ -84,8 +85,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Chat ID untuk ${meta.label} belum diisi.` }, { status: 400 });
   }
 
-  const text = `🔔 Tes Notifikasi — TIM PEMBINAAN PUTRA\n\nKoneksi ke ${meta.label} berhasil.\nPenguji: ${auth.user.nama}`;
-  const res = await sendRawTelegramMessage(token, chatId, text);
+  const topicInfo = threadId ? ` (Topik ID: ${threadId})` : "";
+  const text = `🔔 Tes Notifikasi — TIM PEMBINAAN PUTRA\n\nKoneksi ke ${meta.label}${topicInfo} berhasil.\nPenguji: ${auth.user.nama}`;
+  const res = await sendRawTelegramMessage(token, chatId, text, threadId);
   if (!res.ok) {
     return NextResponse.json({ error: res.error || "Gagal mengirim pesan tes." }, { status: 502 });
   }
