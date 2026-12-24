@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
+import SearchableSelect from "@/components/SearchableSelect";
 import { Plus, Search, Shirt, Trash2 } from "lucide-react";
 import { formatTanggalIndo, getTodayWIB } from "@/lib/roles";
 
@@ -169,14 +170,21 @@ export default function LaundryPage() {
           <form onSubmit={handleSubmit} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="lg:col-span-2">
               <label className="mb-1 block text-xs font-semibold">Santri</label>
-              <select className="glass-input" value={santriId} onChange={(e) => setSantriId(e.target.value)} required>
-                <option value="">-- Pilih Santri --</option>
-                {santriList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nama} ({s.nama_kamar} · Kls {s.angkatan})
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                required
+                value={santriId}
+                onChange={setSantriId}
+                placeholder="-- Cari & Pilih Santri --"
+                searchPlaceholder="Ketik nama santri, NIS, atau kamar..."
+                showGroupFilter
+                options={santriList.map((s) => ({
+                  value: String(s.id),
+                  label: s.nama,
+                  sublabel: `${s.nama_kamar} · Kls ${s.angkatan}`,
+                  keywords: `${s.nis || ""} ${s.nama_kamar} kelas ${s.angkatan}`,
+                  group: s.nama_kamar,
+                }))}
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold">Tanggal</label>

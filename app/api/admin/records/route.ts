@@ -24,9 +24,11 @@ export async function GET(req: Request) {
   if (mod === "santri") {
     const res = await db.execute({
       sql: `SELECT s.id, s.nis, s.nama, s.kamar_id, s.angkatan, s.nama_ortu, s.no_wa_ortu, s.riwayat_medis, s.is_active,
-                   COALESCE(k.nama_kamar, '-') AS nama_kamar
+                   COALESCE(k.nama_kamar, '-') AS nama_kamar,
+                   COALESCE(u.nama, '-') AS nama_musyrif
             FROM santri s
             LEFT JOIN kamar k ON k.id = s.kamar_id
+            LEFT JOIN users u ON u.id = k.musyrif_id
             ORDER BY s.is_active DESC, s.angkatan ASC, s.nama ASC`,
       args: [],
     });
@@ -37,6 +39,7 @@ export async function GET(req: Request) {
         nama: String(r.nama),
         kamar_id: r.kamar_id !== null ? Number(r.kamar_id) : null,
         nama_kamar: String(r.nama_kamar),
+        nama_musyrif: String(r.nama_musyrif),
         angkatan: Number(r.angkatan),
         nama_ortu: r.nama_ortu ? String(r.nama_ortu) : "",
         no_wa_ortu: r.no_wa_ortu ? String(r.no_wa_ortu) : "",

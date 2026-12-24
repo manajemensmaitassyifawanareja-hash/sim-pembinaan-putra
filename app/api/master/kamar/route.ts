@@ -49,6 +49,18 @@ export async function POST(req: Request) {
     }
 
     const db = getDb();
+    if (musyrifId) {
+      const cntRes = await db.execute({
+        sql: `SELECT COUNT(*) AS cnt FROM kamar WHERE musyrif_id = ?`,
+        args: [musyrifId],
+      });
+      if (Number(cntRes.rows[0]?.cnt ?? 0) >= 4) {
+        return NextResponse.json(
+          { error: "Setiap musyrif maksimal memegang 4 kamar." },
+          { status: 400 }
+        );
+      }
+    }
     const inserted = await db.execute({
       sql: `INSERT INTO kamar (nama_kamar, angkatan, musyrif_id) VALUES (?, ?, ?)`,
       args: [namaKamar, angkatan, musyrifId],
@@ -78,6 +90,18 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "Data kamar tidak lengkap." }, { status: 400 });
   }
   const db = getDb();
+  if (musyrifId) {
+    const cntRes = await db.execute({
+      sql: `SELECT COUNT(*) AS cnt FROM kamar WHERE musyrif_id = ? AND id != ?`,
+      args: [musyrifId, id],
+    });
+    if (Number(cntRes.rows[0]?.cnt ?? 0) >= 4) {
+      return NextResponse.json(
+        { error: "Setiap musyrif maksimal memegang 4 kamar." },
+        { status: 400 }
+      );
+    }
+  }
   await db.execute({
     sql: `UPDATE kamar SET nama_kamar = ?, angkatan = ?, musyrif_id = ? WHERE id = ?`,
     args: [namaKamar, angkatan, musyrifId, id],

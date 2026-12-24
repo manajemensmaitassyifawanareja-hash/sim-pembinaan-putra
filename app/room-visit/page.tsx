@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DoorOpen } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import SearchableSelect from "@/components/SearchableSelect";
 import PhotoInput from "@/components/PhotoInput";
 import { formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
 
@@ -105,12 +106,19 @@ export default function RoomVisitPage() {
             {msg && <p className="rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">{msg}</p>}
             <div>
               <label className="mb-1 block text-xs font-semibold">Pilih Kamar</label>
-              <select required value={kamarId} onChange={(e) => setKamarId(e.target.value)} className="glass-input">
-                <option value="">-- Pilih Kamar --</option>
-                {kamarList.map((k) => (
-                  <option key={k.id} value={k.id}>{k.nama_kamar} (Kelas {k.angkatan})</option>
-                ))}
-              </select>
+              <SearchableSelect
+                required
+                value={kamarId}
+                onChange={setKamarId}
+                placeholder="-- Cari & Pilih Kamar --"
+                searchPlaceholder="Ketik nama kamar atau kelas..."
+                options={kamarList.map((k) => ({
+                  value: String(k.id),
+                  label: `Kamar ${k.nama_kamar}`,
+                  sublabel: `Kelas ${k.angkatan}`,
+                  keywords: `${k.nama_kamar} kelas ${k.angkatan}`,
+                }))}
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold">Temuan Kerusakan Sarpras (Opsional)</label>

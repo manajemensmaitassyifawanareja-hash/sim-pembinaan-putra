@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { HeartPulse, Pencil, Search } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import SearchableSelect from "@/components/SearchableSelect";
 import { canHandleKesehatan, formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
 
 interface KamarItem { id: number; nama_kamar: string; angkatan: number; }
@@ -160,38 +161,37 @@ export default function KesehatanPage() {
 
             <div>
               <label className="mb-1 block text-xs font-semibold">1. Pilih Kamar</label>
-              <select required value={kamarId} onChange={(e) => setKamarId(e.target.value)} className="glass-input">
-                <option value="">-- Pilih Kamar --</option>
-                {kamarList.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.nama_kamar} (Kelas {k.angkatan})
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                required
+                value={kamarId}
+                onChange={setKamarId}
+                placeholder="-- Cari & Pilih Kamar --"
+                searchPlaceholder="Ketik nama kamar atau kelas..."
+                options={kamarList.map((k) => ({
+                  value: String(k.id),
+                  label: `Kamar ${k.nama_kamar}`,
+                  sublabel: `Kelas ${k.angkatan}`,
+                  keywords: `${k.nama_kamar} kelas ${k.angkatan}`,
+                }))}
+              />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-semibold">2. Pilih Santri</label>
-              <select
+              <SearchableSelect
                 required
-                disabled={!kamarId}
                 value={santriId}
-                onChange={(e) => setSantriId(e.target.value)}
-                className="glass-input disabled:opacity-60"
-              >
-                <option value="">
-                  {!kamarId
-                    ? "Pilih kamar terlebih dahulu"
-                    : santriFiltered.length === 0
-                      ? "Belum ada santri di kamar ini"
-                      : "-- Pilih Santri --"}
-                </option>
-                {santriFiltered.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nama} (Kelas {s.angkatan})
-                  </option>
-                ))}
-              </select>
+                onChange={setSantriId}
+                placeholder={!kamarId ? "Pilih kamar terlebih dahulu" : "-- Cari & Pilih Santri --"}
+                searchPlaceholder="Ketik nama santri..."
+                emptyText={!kamarId ? "Pilih kamar terlebih dahulu" : "Belum ada santri di kamar ini"}
+                options={santriFiltered.map((s) => ({
+                  value: String(s.id),
+                  label: s.nama,
+                  sublabel: s.riwayat_medis ? `Catatan: ${s.riwayat_medis}` : undefined,
+                  keywords: `${s.nama} ${s.riwayat_medis || ""}`,
+                }))}
+              />
               {selectedSantri?.riwayat_medis && (
                 <p className="mt-1 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-200">
                   Riwayat Medis / Alergi: {selectedSantri.riwayat_medis}

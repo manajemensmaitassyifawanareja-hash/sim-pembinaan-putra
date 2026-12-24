@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Sparkles, Trash2 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import SearchableSelect from "@/components/SearchableSelect";
 import PhotoInput from "@/components/PhotoInput";
 import { formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
 
@@ -128,19 +129,19 @@ export default function LimaRPage() {
               <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                 Pilih Kamar
               </label>
-              <select
+              <SearchableSelect
                 required
                 value={kamarId}
-                onChange={(e) => setKamarId(e.target.value)}
-                className="glass-input"
-              >
-                <option value="">-- Pilih Kamar --</option>
-                {kamarList.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.nama_kamar} (Kelas {k.angkatan})
-                  </option>
-                ))}
-              </select>
+                onChange={setKamarId}
+                placeholder="-- Cari & Pilih Kamar --"
+                searchPlaceholder="Ketik nama kamar atau kelas..."
+                options={kamarList.map((k) => ({
+                  value: String(k.id),
+                  label: `Kamar ${k.nama_kamar}`,
+                  sublabel: `Kelas ${k.angkatan}`,
+                  keywords: `${k.nama_kamar} kelas ${k.angkatan}`,
+                }))}
+              />
             </div>
 
             <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-emerald-300/80 bg-emerald-50/70 p-3.5 dark:border-emerald-500/30 dark:bg-emerald-500/10">

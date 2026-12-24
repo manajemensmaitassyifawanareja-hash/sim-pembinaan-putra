@@ -58,7 +58,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
 
   // Reference lists for modals & manual input
-  const [kamarList, setKamarList] = useState<{ id: number; nama_kamar: string; angkatan: number }[]>([]);
+  const [kamarList, setKamarList] = useState<{ id: number; nama_kamar: string; angkatan: number; musyrif_id?: number | null; nama_musyrif?: string | null }[]>([]);
   const [guruList, setGuruList] = useState<{ id: number; nama: string; angkatan_binaan: number | null }[]>([]);
   const [santriRef, setSantriRef] = useState<{ id: number; nama: string; kamar_id: number | null; angkatan: number }[]>([]);
 
@@ -73,6 +73,7 @@ export default function AdminPage() {
   const [q, setQ] = useState("");
   const [fAngkatan, setFAngkatan] = useState("");
   const [fKamar, setFKamar] = useState("");
+  const [fMusyrif, setFMusyrif] = useState("");
   const [fStatus, setFStatus] = useState("");
 
   // Import state
@@ -170,6 +171,7 @@ export default function AdminPage() {
         }
       }
       if (fAngkatan && String(r.angkatan ?? r.angkatan_binaan ?? "") !== fAngkatan) return false;
+      if (fMusyrif && String(r.nama_musyrif ?? "") !== fMusyrif) return false;
       if (fKamar && String(r.nama_kamar ?? "") !== fKamar) return false;
       if (fStatus) {
         const st = String(r.status ?? r.status_penanganan ?? r.status_sarpras ?? r.status_approval ?? "");
@@ -181,7 +183,7 @@ export default function AdminPage() {
       }
       return true;
     });
-  }, [records, q, fAngkatan, fKamar, fStatus, periodMode, month, periodYear]);
+  }, [records, q, fAngkatan, fKamar, fMusyrif, fStatus, periodMode, month, periodYear]);
 
   function handleDownloadTemplate() {
     const wb = buildTemplateWorkbook(activeMod);
@@ -543,6 +545,19 @@ export default function AdminPage() {
 
   const meta = ADMIN_MODULES.find((m) => m.key === activeMod) ?? ADMIN_MODULES[0];
   const canEditRows = true;
+  const musyrifRoomCount = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const k of kamarList) {
+      if (k.musyrif_id) {
+        m.set(k.musyrif_id, (m.get(k.musyrif_id) ?? 0) + 1);
+      }
+    }
+    return m;
+  }, [kamarList]);
+  const kamarOptionsFiltered = useMemo(() => {
+    if (!fMusyrif) return kamarList;
+    return kamarList.filter((k) => String(k.nama_musyrif ?? "") === fMusyrif);
+  }, [kamarList, fMusyrif]);
   const visibleIds = filtered
     .map((r) => Number(r.id))
     .filter((id) => Number.isInteger(id) && id > 0);
@@ -586,6 +601,7 @@ export default function AdminPage() {
                   setQ("");
                   setFAngkatan("");
                   setFKamar("");
+                  setFMusyrif("");
                   setFStatus("");
                 }}
                 className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
@@ -697,7 +713,7 @@ export default function AdminPage() {
             </span>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
               <input
@@ -713,9 +729,31 @@ export default function AdminPage() {
               <option value="11">Kelas 11</option>
               <option value="12">Kelas 12</option>
             </select>
+            <select
+              className="glass-input text-xs"
+              value={fMusyrif}
+              onChange={(e) => {
+                setFMusyrif(e.target.value);
+                setFKamar("");
+              }}
+            >
+              <option value="">Semua Musyrif</option>
+              {guruList.map((g) => {
+                const cnt = musyrifRoomCount.get(g.id) ?? 0;
+                return (
+                  <option key={g.id} value={g.nama}>
+                    {g.nama} ({cnt}/4 kamar)
+                  </option>
+                );
+              })}
+            </select>
             <select className="glass-input text-xs" value={fKamar} onChange={(e) => setFKamar(e.target.value)}>
               <option value="">Semua Kamar</option>
-              {kamarList.map((k) => <option key={k.id} value={k.nama_kamar}>{k.nama_kamar}</option>)}
+              {kamarOptionsFiltered.map((k) => (
+                <option key={k.id} value={k.nama_kamar}>
+                  {k.nama_kamar}{k.nama_musyrif ? ` (${k.nama_musyrif})` : ""}
+                </option>
+              ))}
             </select>
             <select className="glass-input text-xs" value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
               <option value="">Semua Status</option>
@@ -943,7 +981,7 @@ export default function AdminPage() {
                         {activeMod === "laundry" && `${r.tanggal} · ${r.nama_santri}`}
                       </td>
                       <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
-                        {activeMod === "santri" && `Kamar: ${r.nama_kamar} · Kls ${r.angkatan} · Ortu: ${r.nama_ortu || "-"} (${r.no_wa_ortu || "-"})`}
+                        {activeMod === "santri" && `Kamar: ${r.nama_kamar} · Musyrif: ${r.nama_musyrif || "-"} · Kls ${r.angkatan} · Ortu: ${r.nama_ortu || "-"} (${r.no_wa_ortu || "-"})`}
                         {activeMod === "guru" && `${r.email} · ${ROLE_LABEL[String(r.role_utama)] ?? r.role_utama}${r.role_tambahan ? ` + ${ROLE_LABEL[String(r.role_tambahan)] ?? r.role_tambahan}` : ""}${r.angkatan_binaan ? ` · Kls ${r.angkatan_binaan}` : ""}`}
                         {activeMod === "ruangan" && `Musyrif: ${r.nama_musyrif} · ${r.jumlah_santri} santri`}
                         {activeMod === "sop" && `${r.kategori} · ${r.versi} · ${r.status_approval}`}
@@ -1063,7 +1101,16 @@ export default function AdminPage() {
                   </select>
                   <select className="glass-input" value={String(editForm.musyrif_id ?? "")} onChange={(e) => setEditForm({ ...editForm, musyrif_id: e.target.value })}>
                     <option value="">-- Belum Ada Musyrif --</option>
-                    {guruList.map((g) => <option key={g.id} value={g.id}>{g.nama}</option>)}
+                    {guruList.map((g) => {
+                      const cnt = musyrifRoomCount.get(g.id) ?? 0;
+                      const isCurrent = Number(editForm.musyrif_id) === g.id;
+                      const full = cnt >= 4 && !isCurrent;
+                      return (
+                        <option key={g.id} value={g.id} disabled={full}>
+                          {g.nama} ({cnt}/4 kamar){full ? " — PENUH" : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </>
               )}

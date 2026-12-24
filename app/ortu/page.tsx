@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { MessageCircle, PhoneCall } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import SearchableSelect from "@/components/SearchableSelect";
 import PhotoInput from "@/components/PhotoInput";
 import { buildWaLink, formatTanggalIndo, getTodayWIB, hasRole, type SessionUser } from "@/lib/roles";
 
@@ -106,12 +107,21 @@ export default function OrtuPage() {
             {msg && <p className="rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">{msg}</p>}
             <div>
               <label className="mb-1 block text-xs font-semibold">Pilih Santri</label>
-              <select required value={santriId} onChange={(e) => setSantriId(e.target.value)} className="glass-input">
-                <option value="">-- Pilih Santri --</option>
-                {santriList.map((s) => (
-                  <option key={s.id} value={s.id}>{s.nama} — {s.nama_kamar} (Kls {s.angkatan})</option>
-                ))}
-              </select>
+              <SearchableSelect
+                required
+                value={santriId}
+                onChange={setSantriId}
+                placeholder="-- Cari & Pilih Santri --"
+                searchPlaceholder="Ketik nama santri atau kamar..."
+                showGroupFilter
+                options={santriList.map((s) => ({
+                  value: String(s.id),
+                  label: s.nama,
+                  sublabel: `${s.nama_kamar} · Kls ${s.angkatan}`,
+                  keywords: `${s.nama_kamar} kelas ${s.angkatan}`,
+                  group: s.nama_kamar,
+                }))}
+              />
               {selected && (selected.nama_ortu || selected.no_wa_ortu) && (
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] dark:border-emerald-500/25 dark:bg-emerald-500/10">
                   <span className="font-semibold text-emerald-900 dark:text-emerald-200">
