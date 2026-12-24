@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/turso";
 import { ensureExtraTables } from "@/lib/db-init";
 
-export type TelegramGroupKey = "musyrif" | "uks" | "admin" | "wks" | "sarana";
+export type TelegramGroupKey = "musyrif" | "uks" | "admin" | "wks" | "sarana" | "piket_murid";
 
 export type TelegramEventKey =
   | "paket_masuk"
@@ -9,6 +9,7 @@ export type TelegramEventKey =
   | "uks_kasus_baru"
   | "laporan_5r"
   | "ribat_laporan"
+  | "kartu_izin"
   | "room_visit_temuan"
   | "laundry_keluhan"
   | "f2f_baru";
@@ -29,6 +30,7 @@ export interface TelegramConfig {
 
 export const TELEGRAM_GROUP_META: { key: TelegramGroupKey; label: string; desc: string }[] = [
   { key: "musyrif", label: "Grup Musyrif", desc: "Operasional kamar, paket, & pengasuhan harian" },
+  { key: "piket_murid", label: "Grup Piket Pendampingan Murid", desc: "Kartu izin PDF tidak pakai seragam & izin KBM ke klinik" },
   { key: "uks", label: "Grup UKS", desc: "Notifikasi kesehatan santri & penanganan medis" },
   { key: "admin", label: "Grup Admin", desc: "Rekap administrasi, layanan, & eskalasi data" },
   { key: "wks", label: "Grup WKS", desc: "Pantauan strategis, temuan penting, & tindak lanjut" },
@@ -41,6 +43,7 @@ export const TELEGRAM_EVENT_META: { key: TelegramEventKey; label: string; desc: 
   { key: "uks_kasus_baru", label: "Laporan Kesehatan / UKS", desc: "Saat ada santri baru tercatat sakit di UKS" },
   { key: "laporan_5r", label: "Laporan Kebersihan 5R", desc: "Saat musyrif mengirim ceklist 10 item 5R + 1–4 foto (1 pesan album)" },
   { key: "ribat_laporan", label: "Laporan Ribat Malam", desc: "Saat musyrif mengirim ceklist piket ribat malam" },
+  { key: "kartu_izin", label: "Kartu Izin Sekolah (PDF)", desc: "Otomatis kirim PDF izin tidak pakai seragam / izin KBM ke klinik" },
   { key: "room_visit_temuan", label: "Temuan Room Visit", desc: "Saat ada kerusakan/temuan sarpras saat visit kamar" },
   { key: "laundry_keluhan", label: "Keluhan Laundry", desc: "Saat ada laporan/keluhan laundry santri" },
   { key: "f2f_baru", label: "Catatan 1H1S (Umum)", desc: "Ringkasan tanpa membuka detail sensitif" },
@@ -51,6 +54,7 @@ export const DEFAULT_TELEGRAM_CONFIG: TelegramConfig = {
   bot_token: "",
   chats: {
     musyrif: "",
+    piket_murid: "",
     uks: "",
     admin: "",
     wks: "",
@@ -58,6 +62,7 @@ export const DEFAULT_TELEGRAM_CONFIG: TelegramConfig = {
   },
   default_topics: {
     musyrif: "",
+    piket_murid: "",
     uks: "",
     admin: "",
     wks: "",
@@ -69,13 +74,14 @@ export const DEFAULT_TELEGRAM_CONFIG: TelegramConfig = {
     uks_kasus_baru: { enabled: false, groups: ["uks"], thread_ids: {} },
     laporan_5r: { enabled: false, groups: ["musyrif"], thread_ids: {} },
     ribat_laporan: { enabled: false, groups: ["musyrif"], thread_ids: {} },
+    kartu_izin: { enabled: true, groups: ["piket_murid"], thread_ids: {} },
     room_visit_temuan: { enabled: false, groups: ["wks", "admin"], thread_ids: {} },
     laundry_keluhan: { enabled: false, groups: ["admin"], thread_ids: {} },
     f2f_baru: { enabled: false, groups: ["wks"], thread_ids: {} },
   },
 };
 
-const VALID_GROUPS: TelegramGroupKey[] = ["musyrif", "uks", "admin", "wks", "sarana"];
+const VALID_GROUPS: TelegramGroupKey[] = ["musyrif", "piket_murid", "uks", "admin", "wks", "sarana"];
 
 function cleanTopicId(val: unknown): string {
   const s = String(val ?? "").replace(/\D/g, "").trim();
@@ -148,6 +154,7 @@ export async function getTelegramConfig(): Promise<TelegramConfig> {
   }
   const envMap: Record<TelegramGroupKey, string | undefined> = {
     musyrif: process.env.TELEGRAM_CHAT_MUSYRIF,
+    piket_murid: process.env.TELEGRAM_CHAT_PIKET_MURID,
     uks: process.env.TELEGRAM_CHAT_UKS,
     admin: process.env.TELEGRAM_CHAT_ADMIN,
     wks: process.env.TELEGRAM_CHAT_WKS,
@@ -233,6 +240,40 @@ export async function sendRawTelegramMessage(
   }
 }
 
+export async function sendRawTelegramDocument(
+  botToken: string,
+  chatId: string,
+  pdfBuffer: Buffer,
+  filename: string,
+  caption: string,
+  messageThreadId?: string | number | null
+): Promise<{ ok: boolean; error?: string }> {
+  if (!botToken || !chatId) {
+    return { ok: false, error: "Bot token atau Chat ID belum diisi." };
+  }
+  try {
+    const fd = new FormData();
+    fd.append("chat_id", chatId);
+    fd.append("caption", caption.slice(0, 1020));
+    const tid = cleanTopicId(messageThreadId);
+    if (tid) fd.append("message_thread_id", tid);
+    const bytes = new Uint8Array(pdfBuffer);
+    fd.append("document", new Blob([bytes], { type: "application/pdf" }), filename);
+
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, {
+      method: "POST",
+      body: fd,
+    });
+    const data = (await res.json()) as { ok?: boolean; description?: string };
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.description || `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Gagal mengirim PDF ke Telegram." };
+  }
+}
+
 export async function sendRawTelegramPhotos(
   botToken: string,
   chatId: string,
@@ -285,7 +326,6 @@ export async function sendRawTelegramPhotos(
       return { ok: true };
     }
 
-    // 2 to 4 photos -> sendMediaGroup (single album message with caption on first photo)
     const fd = new FormData();
     fd.append("chat_id", chatId);
     if (tid) fd.append("message_thread_id", tid);
@@ -349,6 +389,39 @@ export async function dispatchTelegramEvent(
     return { sent, skipped: "" };
   } catch (err) {
     console.error("Telegram dispatch error:", err);
+    return { sent: [], skipped: "exception" };
+  }
+}
+
+export async function dispatchTelegramDocument(
+  event: TelegramEventKey,
+  pdfBuffer: Buffer,
+  filename: string,
+  caption: string
+): Promise<{ sent: TelegramGroupKey[]; skipped: string }> {
+  try {
+    const cfg = await getTelegramConfig();
+    if (!cfg.enabled) return { sent: [], skipped: "global_disabled" };
+    if (!cfg.bot_token) return { sent: [], skipped: "missing_token" };
+
+    const rule = cfg.events[event];
+    if (!rule || !rule.enabled || rule.groups.length === 0) {
+      return { sent: [], skipped: "event_disabled" };
+    }
+
+    const sent: TelegramGroupKey[] = [];
+    await Promise.all(
+      rule.groups.map(async (g) => {
+        const chatId = cfg.chats[g];
+        if (!chatId) return;
+        const topicId = rule.thread_ids?.[g] || cfg.default_topics?.[g] || "";
+        const r = await sendRawTelegramDocument(cfg.bot_token, chatId, pdfBuffer, filename, caption, topicId);
+        if (r.ok) sent.push(g);
+      })
+    );
+    return { sent, skipped: "" };
+  } catch (err) {
+    console.error("Telegram document dispatch error:", err);
     return { sent: [], skipped: "exception" };
   }
 }

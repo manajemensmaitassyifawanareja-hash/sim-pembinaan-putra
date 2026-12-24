@@ -58,7 +58,7 @@ export default function LimaRPage() {
   const loadData = useCallback(async () => {
     const [meRes, kamarRes, lapRes] = await Promise.all([
       fetch("/api/auth/me", { cache: "no-store" }),
-      fetch("/api/master/kamar", { cache: "no-store" }),
+      fetch("/api/master/kamar?scope=binaan", { cache: "no-store" }),
       fetch(`/api/5r?tanggal=${tanggal}`, { cache: "no-store" }),
     ]);
     const meJson = await meRes.json();

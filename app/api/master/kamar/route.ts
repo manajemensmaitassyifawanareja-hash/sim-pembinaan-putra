@@ -1,24 +1,42 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/turso";
 import { requireSession } from "@/lib/auth";
-import { canManageMaster } from "@/lib/roles";
+import { canManageMaster, canViewAllAngkatan, hasRole } from "@/lib/roles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
+  const user = auth.user;
+
+  const { searchParams } = new URL(req.url);
+  const scope = searchParams.get("scope");
 
   const db = getDb();
-  const res = await db.execute({
-    sql: `SELECT k.id, k.nama_kamar, k.angkatan, k.musyrif_id, u.nama AS nama_musyrif,
-                 (SELECT COUNT(*) FROM santri s WHERE s.kamar_id = k.id AND s.is_active = 1) AS jumlah_santri
-          FROM kamar k
-          LEFT JOIN users u ON u.id = k.musyrif_id
-          ORDER BY k.angkatan ASC, k.nama_kamar ASC`,
-    args: [],
-  });
+  const args: (string | number)[] = [];
+  let sql = `
+    SELECT k.id, k.nama_kamar, k.angkatan, k.musyrif_id, u.nama AS nama_musyrif,
+           (SELECT COUNT(*) FROM santri s WHERE s.kamar_id = k.id AND s.is_active = 1) AS jumlah_santri
+    FROM kamar k
+    LEFT JOIN users u ON u.id = k.musyrif_id
+    WHERE 1 = 1
+  `;
+
+  if (scope === "binaan" && !canViewAllAngkatan(user)) {
+    if (hasRole(user, "pj_angkatan") && user.angkatan_binaan) {
+      sql += ` AND k.angkatan = ?`;
+      args.push(user.angkatan_binaan);
+    } else if (hasRole(user, "musyrif")) {
+      sql += ` AND k.musyrif_id = ?`;
+      args.push(user.id);
+    }
+  }
+
+  sql += ` ORDER BY k.angkatan ASC, k.nama_kamar ASC`;
+
+  const res = await db.execute({ sql, args });
   return NextResponse.json({
     kamar: res.rows.map((r) => ({
       id: Number(r.id),

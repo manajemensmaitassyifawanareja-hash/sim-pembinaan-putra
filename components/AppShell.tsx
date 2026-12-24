@@ -9,7 +9,8 @@ import {
   LayoutDashboard,
   Sparkles,
   DoorOpen,
-  BookOpenCheck,
+  Moon,
+  GraduationCap,
   MoonStar,
   HeartPulse,
   MessageCircleHeart,
@@ -23,7 +24,6 @@ import {
   Menu,
   X,
   Sun,
-  Moon,
   KeyRound,
 } from "lucide-react";
 import {
@@ -169,7 +169,8 @@ export default function AppShell({ title, subtitle, children }: AppShellProps) {
         { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, show: true, badge: 0 },
         { href: "/5r", label: "Pendampingan 5R", icon: Sparkles, show: true, badge: 0 },
         { href: "/room-visit", label: "Room Visit", icon: DoorOpen, show: true, badge: 0 },
-        { href: "/ibadah", label: "Ibadah & Sekolah", icon: BookOpenCheck, show: true, badge: 0 },
+        { href: "/sholat", label: "Pendampingan Sholat", icon: Moon, show: true, badge: 0 },
+        { href: "/sekolah", label: "Berangkat Sekolah", icon: GraduationCap, show: true, badge: 0 },
         { href: "/ribat", label: "Ribat Malam", icon: MoonStar, show: true, badge: 0 },
         { href: "/kesehatan", label: "Kesehatan Murid", icon: HeartPulse, show: true, badge: 0 },
         {

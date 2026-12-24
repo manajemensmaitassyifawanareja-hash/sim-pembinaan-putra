@@ -35,7 +35,7 @@ export default function RoomVisitPage() {
   const loadData = useCallback(async () => {
     const [meRes, kRes, vRes] = await Promise.all([
       fetch("/api/auth/me", { cache: "no-store" }),
-      fetch("/api/master/kamar", { cache: "no-store" }),
+      fetch("/api/master/kamar?scope=binaan", { cache: "no-store" }),
       fetch("/api/room-visit", { cache: "no-store" }),
     ]);
     const meJ = await meRes.json();
@@ -131,12 +131,12 @@ export default function RoomVisitPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Catatan Suasana / Kedisiplinan</label>
+              <label className="mb-1 block text-xs font-semibold">Hal yang Disampaikan</label>
               <textarea
                 rows={3}
                 value={catatan}
                 onChange={(e) => setCatatan(e.target.value)}
-                placeholder="Kondisi kamar dan interaksi santri..."
+                placeholder="Hal yang disampaikan kepada santri / catatan penting..."
                 className="glass-input"
               />
             </div>

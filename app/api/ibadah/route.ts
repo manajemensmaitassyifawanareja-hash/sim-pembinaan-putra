@@ -8,6 +8,55 @@ import { canMonitorMusyrif, canViewAllAngkatan, getTodayWIB, hasRole } from "@/l
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_SANTRI_PER_LIST = 10;
+
+function splitNames(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x || "").trim()).filter(Boolean);
+  }
+  return String(raw)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function normName(s: string): string {
+  return s.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+async function getUsedNamesForSession(
+  db: ReturnType<typeof getDb>,
+  tanggal: string,
+  jenis: "sholat" | "sekolah",
+  waktuSholat?: string
+): Promise<string[]> {
+  const args: (string | number)[] = [tanggal, jenis];
+  let sql = `
+    SELECT santri_masbuk, santri_madol, santri_sakit, santri_telat
+    FROM ibadah_sekolah
+    WHERE tanggal = ? AND jenis = ?
+  `;
+  if (jenis === "sholat" && waktuSholat) {
+    sql += ` AND waktu_sholat = ?`;
+    args.push(waktuSholat);
+  }
+  const res = await db.execute({ sql, args });
+  const set = new Set<string>();
+  for (const r of res.rows) {
+    const fields =
+      jenis === "sholat"
+        ? [r.santri_masbuk, r.santri_madol]
+        : [r.santri_sakit, r.santri_telat];
+    for (const f of fields) {
+      for (const nm of splitNames(f)) {
+        set.add(nm);
+      }
+    }
+  }
+  return Array.from(set);
+}
+
 export async function GET(req: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
@@ -16,9 +65,24 @@ export async function GET(req: Request) {
   await ensureExtraTables();
 
   const { searchParams } = new URL(req.url);
+  const scope = searchParams.get("scope");
   const jenisFilter = searchParams.get("jenis"); // "sholat" | "sekolah" | null
+  const tanggal = searchParams.get("tanggal") || getTodayWIB();
+  const waktuSholat = searchParams.get("waktu_sholat") || "";
 
   const db = getDb();
+
+  // Endpoint khusus daftar nama santri yang sudah dipilih di tanggal & sesi ini (lintas semua musyrif)
+  if (scope === "used" && (jenisFilter === "sholat" || jenisFilter === "sekolah")) {
+    const usedNames = await getUsedNamesForSession(db, tanggal, jenisFilter, waktuSholat);
+    return NextResponse.json({
+      tanggal,
+      jenis: jenisFilter,
+      waktu_sholat: waktuSholat,
+      used_names: usedNames,
+    });
+  }
+
   const args: (string | number)[] = [];
   let sql = `
     SELECT i.id, i.musyrif_id, i.tanggal, i.jenis, i.waktu_sholat,
@@ -77,7 +141,7 @@ export async function POST(req: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
   if (!hasRole(auth.user, "musyrif", "master_developer")) {
-    return NextResponse.json({ error: "Input Ibadah & Sekolah hanya untuk Musyrif." }, { status: 403 });
+    return NextResponse.json({ error: "Input ini hanya untuk Musyrif (atau Master Developer)." }, { status: 403 });
   }
 
   await ensureExtraTables();
@@ -93,8 +157,29 @@ export async function POST(req: Request) {
     if (!WAKTU_SHOLAT_OPTIONS.includes(waktuSholat as (typeof WAKTU_SHOLAT_OPTIONS)[number])) {
       return NextResponse.json({ error: "Pilih waktu sholat terlebih dahulu." }, { status: 400 });
     }
-    const santriMasbuk = body?.santri_masbuk ? String(body.santri_masbuk).trim() : null;
-    const santriMadol = body?.santri_madol ? String(body.santri_madol).trim() : null;
+
+    const masbukList = Array.from(new Set(splitNames(body?.santri_masbuk_list ?? body?.santri_masbuk)));
+    const madolList = Array.from(new Set(splitNames(body?.santri_madol_list ?? body?.santri_madol)));
+
+    if (masbukList.length > MAX_SANTRI_PER_LIST) {
+      return NextResponse.json({ error: `Maksimal ${MAX_SANTRI_PER_LIST} santri masbuk per laporan.` }, { status: 400 });
+    }
+    if (madolList.length > MAX_SANTRI_PER_LIST) {
+      return NextResponse.json({ error: `Maksimal ${MAX_SANTRI_PER_LIST} santri madol per laporan.` }, { status: 400 });
+    }
+
+    // Validasi anti-duplikat lintas musyrif pada tanggal & waktu sholat yang sama
+    const usedNorm = new Set((await getUsedNamesForSession(db, tanggal, "sholat", waktuSholat)).map(normName));
+    const dupes = [...masbukList, ...madolList].filter((n) => usedNorm.has(normName(n)));
+    if (dupes.length > 0) {
+      return NextResponse.json(
+        { error: `Santri sudah dipilih sebelumnya pada Sholat ${waktuSholat} (${tanggal}): ${dupes.join(", ")}` },
+        { status: 409 }
+      );
+    }
+
+    const santriMasbuk = masbukList.length > 0 ? masbukList.join(", ") : null;
+    const santriMadol = madolList.length > 0 ? madolList.join(", ") : null;
     const combined: string[] = [];
     if (santriMasbuk) combined.push(`Masbuk: ${santriMasbuk}`);
     if (santriMadol) combined.push(`Madol/Tidak berjamaah: ${santriMadol}`);
@@ -120,8 +205,27 @@ export async function POST(req: Request) {
   }
 
   // jenis === "sekolah"
-  const santriSakit = body?.santri_sakit ? String(body.santri_sakit).trim() : null;
-  const santriTelat = body?.santri_telat ? String(body.santri_telat).trim() : null;
+  const sakitList = Array.from(new Set(splitNames(body?.santri_sakit_list ?? body?.santri_sakit)));
+  const telatList = Array.from(new Set(splitNames(body?.santri_telat_list ?? body?.santri_telat)));
+
+  if (sakitList.length > MAX_SANTRI_PER_LIST) {
+    return NextResponse.json({ error: `Maksimal ${MAX_SANTRI_PER_LIST} santri sakit per laporan.` }, { status: 400 });
+  }
+  if (telatList.length > MAX_SANTRI_PER_LIST) {
+    return NextResponse.json({ error: `Maksimal ${MAX_SANTRI_PER_LIST} santri telat per laporan.` }, { status: 400 });
+  }
+
+  const usedNorm = new Set((await getUsedNamesForSession(db, tanggal, "sekolah")).map(normName));
+  const dupes = [...sakitList, ...telatList].filter((n) => usedNorm.has(normName(n)));
+  if (dupes.length > 0) {
+    return NextResponse.json(
+      { error: `Santri sudah dipilih sebelumnya pada Berangkat Sekolah (${tanggal}): ${dupes.join(", ")}` },
+      { status: 409 }
+    );
+  }
+
+  const santriSakit = sakitList.length > 0 ? sakitList.join(", ") : null;
+  const santriTelat = telatList.length > 0 ? telatList.join(", ") : null;
   const combined: string[] = [];
   if (santriSakit) combined.push(`Sakit: ${santriSakit}`);
   if (santriTelat) combined.push(`Telat: ${santriTelat}`);

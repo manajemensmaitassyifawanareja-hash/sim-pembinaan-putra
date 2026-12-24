@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { BellRing, CheckCircle2, Save, Send } from "lucide-react";
 
-type GroupKey = "musyrif" | "uks" | "admin" | "wks" | "sarana";
+type GroupKey = "musyrif" | "piket_murid" | "uks" | "admin" | "wks" | "sarana";
 type EventKey =
   | "paket_masuk"
   | "paket_diambil"
   | "uks_kasus_baru"
   | "laporan_5r"
   | "ribat_laporan"
+  | "kartu_izin"
   | "room_visit_temuan"
   | "laundry_keluhan"
   | "f2f_baru";
@@ -28,6 +29,7 @@ interface TgConfig {
 
 const GROUPS: { key: GroupKey; label: string; desc: string }[] = [
   { key: "musyrif", label: "Grup Musyrif", desc: "Operasional kamar, paket, & pengasuhan harian" },
+  { key: "piket_murid", label: "Grup Piket Pendampingan Murid", desc: "Kartu izin sekolah PDF (tidak seragam / ke klinik)" },
   { key: "uks", label: "Grup UKS", desc: "Laporan kesehatan santri & tindak lanjut medis" },
   { key: "admin", label: "Grup Admin", desc: "Rekap administrasi, layanan, & eskalasi data" },
   { key: "wks", label: "Grup WKS", desc: "Pantauan strategis, temuan penting, & tindak lanjut" },
@@ -40,6 +42,7 @@ const EVENTS: { key: EventKey; label: string; desc: string }[] = [
   { key: "uks_kasus_baru", label: "Laporan Kesehatan / UKS", desc: "Saat santri baru tercatat sakit" },
   { key: "laporan_5r", label: "Laporan Kebersihan 5R", desc: "10 item 5R + 1–4 foto dikirim dalam 1 pesan album" },
   { key: "ribat_laporan", label: "Laporan Ribat Malam", desc: "Saat musyrif mengirim ceklist piket ribat malam" },
+  { key: "kartu_izin", label: "Kartu Izin Sekolah (PDF)", desc: "Otomatis kirim PDF izin tidak pakai seragam / KBM ke klinik" },
   { key: "room_visit_temuan", label: "Temuan Room Visit", desc: "Saat ada kerusakan sarpras" },
   { key: "laundry_keluhan", label: "Keluhan Laundry", desc: "Saat ada keluhan laundry santri" },
   { key: "f2f_baru", label: "Catatan 1H1S (Umum)", desc: "Ringkasan tanpa membuka detail sensitif" },
@@ -49,14 +52,15 @@ const EMPTY_CFG: TgConfig = {
   enabled: false,
   bot_token: "",
   has_token: false,
-  chats: { musyrif: "", uks: "", admin: "", wks: "", sarana: "" },
-  default_topics: { musyrif: "", uks: "", admin: "", wks: "", sarana: "" },
+  chats: { musyrif: "", piket_murid: "", uks: "", admin: "", wks: "", sarana: "" },
+  default_topics: { musyrif: "", piket_murid: "", uks: "", admin: "", wks: "", sarana: "" },
   events: {
     paket_masuk: { enabled: true, groups: ["musyrif"], thread_ids: {} },
     paket_diambil: { enabled: false, groups: ["musyrif"], thread_ids: {} },
     uks_kasus_baru: { enabled: false, groups: ["uks"], thread_ids: {} },
     laporan_5r: { enabled: false, groups: ["musyrif"], thread_ids: {} },
     ribat_laporan: { enabled: false, groups: ["musyrif"], thread_ids: {} },
+    kartu_izin: { enabled: true, groups: ["piket_murid"], thread_ids: {} },
     room_visit_temuan: { enabled: false, groups: ["wks", "admin"], thread_ids: {} },
     laundry_keluhan: { enabled: false, groups: ["admin"], thread_ids: {} },
     f2f_baru: { enabled: false, groups: ["wks"], thread_ids: {} },
@@ -78,6 +82,7 @@ export default function TelegramSettingsPanel() {
           setCfg({
             ...EMPTY_CFG,
             ...d.config,
+            chats: { ...EMPTY_CFG.chats, ...(d.config.chats || {}) },
             default_topics: { ...EMPTY_CFG.default_topics, ...(d.config.default_topics || {}) },
             events: { ...EMPTY_CFG.events, ...(d.config.events || {}) },
           });
@@ -137,6 +142,7 @@ export default function TelegramSettingsPanel() {
         setCfg({
           ...EMPTY_CFG,
           ...data.config,
+          chats: { ...EMPTY_CFG.chats, ...(data.config.chats || {}) },
           default_topics: { ...EMPTY_CFG.default_topics, ...(data.config.default_topics || {}) },
           events: { ...EMPTY_CFG.events, ...(data.config.events || {}) },
         });
@@ -328,7 +334,7 @@ export default function TelegramSettingsPanel() {
                               : "border-slate-300 bg-white text-slate-600 dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
                           }`}
                         >
-                          {g.key.toUpperCase()}
+                          {g.key.replace("_", " ").toUpperCase()}
                         </button>
                       );
                     })}
@@ -340,7 +346,7 @@ export default function TelegramSettingsPanel() {
                     {rule.groups.map((gKey) => (
                       <div key={gKey} className="flex items-center gap-1.5 rounded-lg bg-slate-100/80 px-2 py-1 dark:bg-white/10">
                         <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
-                          Topik {gKey}:
+                          Topik {gKey.replace("_", " ")}:
                         </span>
                         <input
                           type="text"

@@ -13,6 +13,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const kamarId = searchParams.get("kamar_id");
+  const scope = searchParams.get("scope");
 
   const db = getDb();
   const args: (string | number)[] = [];
@@ -29,8 +30,8 @@ export async function GET(req: Request) {
     args.push(Number(kamarId));
   }
 
-  // Isolasi angkatan kecuali WKS/Admin/Master/PJ UKS
-  if (!canViewAllAngkatan(user) && !hasRole(user, "pj_uks") && user.angkatan_binaan) {
+  // scope=all mengizinkan seluruh santri 3 angkatan untuk menu piket lintas kamar (Sholat & Berangkat Sekolah)
+  if (scope !== "all" && !canViewAllAngkatan(user) && !hasRole(user, "pj_uks") && user.angkatan_binaan) {
     sql += ` AND s.angkatan = ?`;
     args.push(user.angkatan_binaan);
   }
