@@ -521,6 +521,20 @@ export default function AdminPage() {
     await loadModule(activeMod, month);
   }
 
+  const musyrifRoomCount = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const k of kamarList) {
+      if (k.musyrif_id) {
+        m.set(k.musyrif_id, (m.get(k.musyrif_id) ?? 0) + 1);
+      }
+    }
+    return m;
+  }, [kamarList]);
+  const kamarOptionsFiltered = useMemo(() => {
+    if (!fMusyrif) return kamarList;
+    return kamarList.filter((k) => String(k.nama_musyrif ?? "") === fMusyrif);
+  }, [kamarList, fMusyrif]);
+
   if (loadingUser) {
     return (
       <AppShell title="Panel Admin" subtitle="Memeriksa hak akses...">
@@ -545,19 +559,6 @@ export default function AdminPage() {
 
   const meta = ADMIN_MODULES.find((m) => m.key === activeMod) ?? ADMIN_MODULES[0];
   const canEditRows = true;
-  const musyrifRoomCount = useMemo(() => {
-    const m = new Map<number, number>();
-    for (const k of kamarList) {
-      if (k.musyrif_id) {
-        m.set(k.musyrif_id, (m.get(k.musyrif_id) ?? 0) + 1);
-      }
-    }
-    return m;
-  }, [kamarList]);
-  const kamarOptionsFiltered = useMemo(() => {
-    if (!fMusyrif) return kamarList;
-    return kamarList.filter((k) => String(k.nama_musyrif ?? "") === fMusyrif);
-  }, [kamarList, fMusyrif]);
   const visibleIds = filtered
     .map((r) => Number(r.id))
     .filter((id) => Number.isInteger(id) && id > 0);
