@@ -1,5 +1,7 @@
 "use client";
 
+import { DEFAULT_LOGO_DATA_URI } from "@/lib/logo-asset";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -195,6 +197,7 @@ export default function AppShell({ title, subtitle, children }: AppShellProps) {
       <div className="flex items-center gap-3 px-2 py-1.5">
         <img
           src={branding.logo_url || "/logo-emblem.png"}
+          onError={(e) => { if (e.currentTarget.src !== DEFAULT_LOGO_DATA_URI) e.currentTarget.src = DEFAULT_LOGO_DATA_URI; }}
           alt={branding.app_name}
           className="h-11 w-11 shrink-0 rounded-full object-contain shadow-md"
         />

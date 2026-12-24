@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import AppShell from "@/components/AppShell";
 import { useBrand } from "@/components/BrandProvider";
+import { DEFAULT_LOGO_DATA_URI } from "@/lib/logo-asset";
 import {
   ADMIN_MODULES,
   buildTemplateWorkbook,
@@ -574,7 +575,8 @@ export default function AdminPage() {
         {/* Print Header (only visible on print / Save PDF) */}
         <div className="print-only mb-4 border-b-2 border-[#7e0f26] pb-3">
           <div className="flex items-center gap-3">
-            <img src={branding.logo_url || "/logo-emblem.png"} alt={branding.app_name} className="h-12 w-12 object-contain" />
+            <img src={branding.logo_url || "/logo-emblem.png"}
+          onError={(e) => { if (e.currentTarget.src !== DEFAULT_LOGO_DATA_URI) e.currentTarget.src = DEFAULT_LOGO_DATA_URI; }} alt={branding.app_name} className="h-12 w-12 object-contain" />
             <div>
               <h1 className="text-lg font-extrabold text-[#7e0f26]">{branding.app_name}</h1>
               <p className="text-xs text-slate-600">{branding.slogan}</p>

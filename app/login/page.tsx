@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn, ShieldCheck } from "lucide-react";
 import { useBrand } from "@/components/BrandProvider";
+import { DEFAULT_LOGO_DATA_URI } from "@/lib/logo-asset";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -43,6 +44,7 @@ export default function LoginPage() {
         <div className="flex flex-col items-center text-center">
           <img
             src={branding.logo_url || "/logo-emblem.png"}
+          onError={(e) => { if (e.currentTarget.src !== DEFAULT_LOGO_DATA_URI) e.currentTarget.src = DEFAULT_LOGO_DATA_URI; }}
             alt={branding.app_name}
             className="h-20 w-20 rounded-full object-contain shadow-lg"
           />

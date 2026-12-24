@@ -1,5 +1,7 @@
 "use client";
 
+import { DEFAULT_LOGO_DATA_URI } from "@/lib/logo-asset";
+
 import { useEffect, useState } from "react";
 import { useBrand } from "./BrandProvider";
 import type { LoaderStyle } from "@/lib/branding";
@@ -50,6 +52,7 @@ export default function BrandLoader({
             />
             <img
               src={branding.logo_url || "/logo-emblem.png"}
+          onError={(e) => { if (e.currentTarget.src !== DEFAULT_LOGO_DATA_URI) e.currentTarget.src = DEFAULT_LOGO_DATA_URI; }}
               alt={branding.app_name}
               className="h-14 w-14 rounded-full object-contain"
             />
@@ -64,6 +67,7 @@ export default function BrandLoader({
             />
             <img
               src={branding.logo_url || "/logo-emblem.png"}
+          onError={(e) => { if (e.currentTarget.src !== DEFAULT_LOGO_DATA_URI) e.currentTarget.src = DEFAULT_LOGO_DATA_URI; }}
               alt={branding.app_name}
               className="relative h-16 w-16 animate-pulse rounded-full object-contain"
             />
@@ -74,6 +78,7 @@ export default function BrandLoader({
           <div className="flex flex-col items-center gap-3">
             <img
               src={branding.logo_url || "/logo-emblem.png"}
+          onError={(e) => { if (e.currentTarget.src !== DEFAULT_LOGO_DATA_URI) e.currentTarget.src = DEFAULT_LOGO_DATA_URI; }}
               alt={branding.app_name}
               className="h-14 w-14 rounded-full object-contain"
             />
