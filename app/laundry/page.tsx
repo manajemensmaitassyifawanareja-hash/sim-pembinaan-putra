@@ -25,6 +25,7 @@ interface LaundryRecord {
 interface SantriOption {
   id: number;
   nama: string;
+  nis?: string;
   nama_kamar: string;
   angkatan: number;
 }
