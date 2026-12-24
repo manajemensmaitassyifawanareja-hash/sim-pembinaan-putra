@@ -16,10 +16,12 @@
     font-size: var(--brand-font-size);
     min-height: 100%;
     scroll-behavior: smooth;
+    overflow-x: hidden;
   }
 
   body {
     min-height: 100%;
+    overflow-x: hidden;
     font-family: var(--brand-font);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     background-color: var(--brand-bg-light);
@@ -47,14 +49,16 @@
 @layer components {
   .glass-card {
     @apply rounded-2xl border border-white/80 bg-white/75 shadow-glass backdrop-blur-xl transition-all duration-200 dark:border-white/10 dark:bg-[#1e0b13]/75 dark:shadow-glass-dark;
+    min-width: 0;
   }
 
   .glass-panel {
     @apply rounded-3xl border border-white/85 bg-white/80 shadow-glass backdrop-blur-2xl dark:border-white/10 dark:bg-[#1b0a11]/80 dark:shadow-glass-dark;
+    min-width: 0;
   }
 
   .glass-input {
-    @apply w-full rounded-xl border border-rose-200/80 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 outline-none backdrop-blur-md transition dark:border-white/15 dark:bg-[#12060b]/75 dark:text-slate-100;
+    @apply w-full min-h-[42px] rounded-xl border border-rose-200/80 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 outline-none backdrop-blur-md transition dark:border-white/15 dark:bg-[#12060b]/75 dark:text-slate-100;
   }
   .glass-input:focus {
     border-color: var(--brand-primary);
@@ -63,16 +67,30 @@
 
   .glass-btn-primary {
     background: linear-gradient(135deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 78%, #000) 100%);
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .glass-btn-accent {
     background: var(--brand-accent);
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-[#2b1a00] shadow-md transition hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-[#2b1a00] shadow-md transition hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .glass-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200/80 bg-white/80 px-3.5 py-2 text-sm font-medium text-slate-800 backdrop-blur-md transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15;
+    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border border-rose-200/80 bg-white/80 px-3.5 py-2 text-sm font-medium text-slate-800 backdrop-blur-md transition hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15;
+  }
+}
+
+/* Smooth horizontal table scrolling on HP & Tablet */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  .glass-card {
+    border-radius: 1rem;
+  }
+  .glass-panel {
+    border-radius: 1.25rem;
   }
 }
 

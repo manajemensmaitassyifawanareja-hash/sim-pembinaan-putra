@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import BrandLoader from "@/components/BrandLoader";
 import TelegramSettingsPanel from "@/components/TelegramSettingsPanel";
+import DevicePreviewPanel from "@/components/DevicePreviewPanel";
 import { useBrand } from "@/components/BrandProvider";
 import {
   DEFAULT_BRANDING,
@@ -332,6 +333,8 @@ export default function MasterStudioPage() {
           </div>
         </section>
       </div>
+
+      <DevicePreviewPanel />
 
       <TelegramSettingsPanel />
     </AppShell>
